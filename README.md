@@ -14,6 +14,7 @@ I used to play basketball and watch a lot of film. You can search clips by playe
 - Player and ball tracking on the video, with team colours and trails
 - On/off buttons for every tracking layer
 - Filters, like made threes only or one team
+- Upload your own NBA clip (one play, 5 to 15 seconds, court visible) and find plays like it, when running Hoopzam on your own computer
 - An accuracy page that compares Hoopzam with a basic AI video search and random picks
 
 ## Results

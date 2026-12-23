@@ -1,3 +1,4 @@
 pytest
 huggingface_hub
 python-dotenv
+opencv-python-headless

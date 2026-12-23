@@ -24,7 +24,6 @@ Steps 1 to 4 are heavy, so they run once on Kaggle's free GPU and the results ar
 - Flask (the API)
 - React with Vite (the page), with a canvas on top of the video for the tracking lines
 - pytest and GitHub Actions (tests run on every push)
-- Docker (anyone can run it with one command)
 - Kaggle Notebooks (free GPU)
 
 Not using Ultralytics YOLO: its AGPL licence would apply to the whole project.
@@ -43,7 +42,9 @@ Accounts needed, all free: Kaggle (phone verified, to turn on the GPU and intern
 
 Start with one game: `bkn-vs-det-0022400861`. Add two more in step 7. Don't download the whole set, it's 182 GB.
 
-Get one game:
+Clips, labels and model files go in a data folder. By default that's `data/` in the project. To keep them somewhere else (for example outside a OneDrive folder), put `HOOPZAM_DATA=<any folder>` in `.env`. I use `HOOPZAM_DATA=C:/hoopzam-data`.
+
+Get one game (change `data/` to your folder if you set `HOOPZAM_DATA`):
 
 ```
 pip install huggingface_hub
@@ -54,18 +55,18 @@ Things to know:
 - Some events share the same video file, so duplicates have to be removed or a play will match itself.
 - The label files use `;` between columns, not commas.
 - There are no labels for play type (pick and roll, off-ball screen) or team name. Team comes from the jersey colour and the game.
-- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/` stays in `.gitignore`. Anything public uses the 3-on-3 footage.
+- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. Anything public uses the 3-on-3 footage.
 
 ## Steps
 
 12 steps. Steps can have substeps, listed as a checklist under the step.
 
-- [ ] Step 1: Setup and clips (repo, tools, one game of clips on my computer, and a clean list of plays with duplicates and free throws removed)
-  - [ ] venv, requirements.txt, folders, .gitignore
-  - [ ] GitHub Actions runs pytest on every push
-  - [ ] Download one game and the label files
-  - [ ] `clips.py` reads the labels and removes duplicates and free throws
-  - [ ] Tests, doc
+- [x] Step 1: Setup and clips (repo, tools, one game of clips on my computer, and a clean list of plays with duplicates and free throws removed)
+  - [x] venv, requirements.txt, folders, .gitignore
+  - [x] GitHub Actions runs pytest on every push
+  - [x] Download one game and the label files
+  - [x] `clips.py` reads the labels and removes duplicates and free throws
+  - [x] Tests, doc
 - [ ] Step 2: Find players and the ball (train the detector on Kaggle and draw boxes on a few clips)
   - [ ] Kaggle notebook set up with the GPU on
   - [ ] Train RF-DETR on the player and ball images
@@ -131,7 +132,6 @@ Things to know:
 - [ ] Step 12: Public demo and release
   - [ ] Run the 3-on-3 footage through Hoopzam (the camera barely moves, so the court is clicked once per video)
   - [ ] Demo version with results worked out ahead of time, hosted free on GitHub Pages
-  - [ ] Docker setup
   - [ ] README with a demo GIF and the accuracy table
   - [ ] GitHub release
   - [ ] Tests, doc
@@ -183,10 +183,13 @@ hoopzam/
   tests/
   docs/
   inspo/
-  data/
-  models/
   .github/workflows/tests.yml
-  CLAUDE.md, PLAN.md, learningLog.md, README.md, requirements.txt, Dockerfile
+  PLAN.md, learningLog.md, README.md, requirements.txt, .env
+
+data folder   (data/ by default, or HOOPZAM_DATA in .env)
+  clips/
+  labels/
+  models/
 ```
 
 | File | Its one job | Step |

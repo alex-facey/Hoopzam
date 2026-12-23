@@ -229,4 +229,4 @@ inspo/
 .env
 node_modules/
 web/dist/
-.claude/settings.local.json
+.claude/

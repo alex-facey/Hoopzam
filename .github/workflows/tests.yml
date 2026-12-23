@@ -1,0 +1,16 @@
+# runs pytest on github after every push and pul lrequest
+# a broken change shows up as a red cross befor eits merged even if you forgot to run the tests yourself
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest

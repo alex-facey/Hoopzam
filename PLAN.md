@@ -67,12 +67,12 @@ Things to know:
   - [x] Download one game and the label files
   - [x] `clips.py` reads the labels and removes duplicates and free throws
   - [x] Tests, doc
-- [ ] Step 2: Find players and the ball (train the detector on Kaggle and draw boxes on a few clips)
-  - [ ] Kaggle notebook set up with the GPU on
-  - [ ] Train RF-DETR on the player and ball images
-  - [ ] `detect.py` runs it on a clip and saves the boxes
-  - [ ] Score it on images it never saw
-  - [ ] Tests, doc
+- [x] Step 2: Find players and the ball (train the detector on Kaggle and draw boxes on a few clips)
+  - [x] Kaggle notebook set up with the GPU on
+  - [x] Train RF-DETR on the player and ball images
+  - [x] `detect.py` runs it on a clip and saves the boxes
+  - [x] Score it on images it never saw
+  - [x] Tests, doc
 - [ ] Step 3: Follow players (each player keeps the same ID through the clip; first preview video with rings and trails)
   - [ ] `track.py` links boxes into paths with ByteTrack
   - [ ] Join paths that break when players cross

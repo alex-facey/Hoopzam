@@ -1,6 +1,6 @@
 ## MVP
 
-Pick an NBA clip and press "Find more like this". Hoopzam finds other plays where the players moved the same way and shows the best match side by side with the clip I picked. Both clips have tracking on screen: a ring on every player in their team's colour, a trail showing where they just ran, and the ball. Every layer has its own on/off button. In a match, the players who moved the same way light up in the same colour in both clips. I can filter results (made threes only, one team). An accuracy page shows how often Hoopzam finds a real match, compared with a basic AI video search and with random picks. Everything is free: no paid services.
+Pick an NBA clip and press "Find more like this". Hoopzam finds other plays where the players moved the same way and shows the best match side by side with the clip I picked. Both clips have tracking on screen: a ring on every player in their team's colour, a trail showing where they just ran, and the ball. Every layer has its own on/off button. In a match, the players who moved the same way light up in the same colour in both clips. I can filter results (made threes only, one team). An accuracy page shows how often Hoopzam finds a real match, compared with a basic AI video search and with random picks. I can also upload my own NBA clip (one play, about 5 to 15 seconds, with most of the court visible) and find plays like it. This works when running Hoopzam on my own computer, not on the public demo. Everything is free: no paid services.
 
 Pitch: **Shazam for basketball plays.**
 
@@ -67,12 +67,12 @@ Things to know:
   - [x] Download one game and the label files
   - [x] `clips.py` reads the labels and removes duplicates and free throws
   - [x] Tests, doc
-- [ ] Step 2: Find players and the ball (train the detector on Kaggle and draw boxes on a few clips)
-  - [ ] Kaggle notebook set up with the GPU on
-  - [ ] Train RF-DETR on the player and ball images
-  - [ ] `detect.py` runs it on a clip and saves the boxes
-  - [ ] Score it on images it never saw
-  - [ ] Tests, doc
+- [x] Step 2: Find players and the ball (train the detector on Kaggle and draw boxes on a few clips)
+  - [x] Kaggle notebook set up with the GPU on
+  - [x] Train RF-DETR on the player and ball images
+  - [x] `detect.py` runs it on a clip and saves the boxes
+  - [x] Score it on images it never saw
+  - [x] Tests, doc
 - [ ] Step 3: Follow players (each player keeps the same ID through the clip; first preview video with rings and trails)
   - [ ] `track.py` links boxes into paths with ByteTrack
   - [ ] Join paths that break when players cross
@@ -89,6 +89,7 @@ Things to know:
   - [ ] Pick 20 clips that weren't used while building
   - [ ] Small tool where I click known court spots and count the players I can see
   - [ ] `tracking_check.py` reports court error in feet, players found and broken paths
+  - [ ] Test on NBA clips from outside BARD (other games, other camera feeds) and report the results separately
   - [ ] Decide: go, fix, or switch to the backup plan
   - [ ] Tests, doc
 - [ ] Step 6: Team colours (split players into two teams and leave out the referees)
@@ -128,6 +129,7 @@ Things to know:
   - [ ] Matching players light up in the same colour in both clips
   - [ ] Filters: action, made or missed, team
   - [ ] Accuracy page
+  - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer, not the public demo)
   - [ ] Tests, doc
 - [ ] Step 12: Public demo and release
   - [ ] Run the 3-on-3 footage through Hoopzam (the camera barely moves, so the court is clicked once per video)
@@ -161,6 +163,7 @@ Each file has one job. When a step finishes, I comment the files that step creat
 hoopzam/
   hoopzam/
     pipeline/
+      train_detector.py
       detect.py
       track.py
       court.py
@@ -195,6 +198,7 @@ data folder   (data/ by default, or HOOPZAM_DATA in .env)
 | File | Its one job | Step |
 |---|---|---|
 | `core/clips.py` | Reads the labels and gives a clean list of plays | 1 |
+| `pipeline/train_detector.py` | Trains the detector on Kaggle and scores it on test images | 2 |
 | `pipeline/detect.py` | Finds players, referees, the ball and the rim in each frame | 2 |
 | `pipeline/track.py` | Links boxes into one path per player | 3 |
 | `pipeline/preview.py` | Makes a video with the tracking drawn on it | 3, then 6 |
@@ -236,6 +240,5 @@ The goal is that I can explain every file in this project without notes, even th
 
 ## Ideas after the MVP
 
-- Upload my own clip and find NBA plays like it
 - More games in the library
 - Written reasons for a match (e.g. "same screen, same roll")

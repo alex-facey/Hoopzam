@@ -18,7 +18,7 @@ Steps 1 to 4 are heavy, so they run once on Kaggle's free GPU and the results ar
 
 - Python, PyTorch and OpenCV (video and AI)
 - RF-DETR (finds players, the ball and court points; Apache 2.0 licence)
-- supervision with ByteTrack (follows players between frames)
+- trackers with ByteTrack (follows players between frames)
 - NumPy and SciPy (compares paths)
 - SQLite (plays, labels and paths)
 - Flask (the API)
@@ -73,12 +73,12 @@ Things to know:
   - [x] `detect.py` runs it on a clip and saves the boxes
   - [x] Score it on images it never saw
   - [x] Tests, doc
-- [ ] Step 3: Follow players (each player keeps the same ID through the clip; first preview video with rings and trails)
-  - [ ] `track.py` links boxes into paths with ByteTrack
-  - [ ] Join paths that break when players cross
-  - [ ] Ball path, with short gaps filled in
-  - [ ] `preview.py` makes a video with rings and trails
-  - [ ] Tests, doc
+- [x] Step 3: Follow players (each player keeps the same ID through the clip; first preview video with rings and trails)
+  - [x] `track.py` links boxes into paths with ByteTrack
+  - [x] Join paths that break when players cross
+  - [x] Ball path, with short gaps filled in
+  - [x] `preview.py` makes a video with rings and trails
+  - [x] Tests, doc
 - [ ] Step 4: Map the court (turn pixels into feet on the court, even while the camera moves)
   - [ ] Train the court point model on Kaggle
   - [ ] `court.py` matches court points to a real NBA court

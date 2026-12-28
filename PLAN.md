@@ -79,12 +79,12 @@ Things to know:
   - [x] Ball path, with short gaps filled in
   - [x] `preview.py` makes a video with rings and trails
   - [x] Tests, doc
-- [ ] Step 4: Map the court (turn pixels into feet on the court, even while the camera moves)
-  - [ ] Train the court point model on Kaggle
-  - [ ] `court.py` matches court points to a real NBA court
-  - [ ] Smooth it between frames and skip frames where the court can't be read (close-ups, replays)
-  - [ ] `positions.py` turns each player's feet into a spot on the court
-  - [ ] Tests, doc
+- [x] Step 4: Map the court (turn pixels into feet on the court, even while the camera moves)
+  - [x] Train the court point model on Kaggle
+  - [x] `court.py` matches court points to a real NBA court
+  - [x] Smooth it between frames and skip frames where the court can't be read (close-ups, replays)
+  - [x] `positions.py` turns each player's feet into a spot on the court
+  - [x] Tests, doc
 - [ ] Step 5: Tracking check on 20 clips (the go or no-go: is the tracking accurate enough for matching to work?)
   - [ ] Pick 20 clips that weren't used while building
   - [ ] Small tool where I click known court spots and count the players I can see
@@ -201,7 +201,7 @@ data folder   (data/ by default, or HOOPZAM_DATA in .env)
 | `pipeline/train_detector.py` | Trains the detector on Kaggle and scores it on test images | 2 |
 | `pipeline/detect.py` | Finds players, referees, the ball and the rim in each frame | 2 |
 | `pipeline/track.py` | Links boxes into one path per player | 3 |
-| `pipeline/preview.py` | Makes a video with the tracking drawn on it | 3, then 6 |
+| `pipeline/preview.py` | Makes a video with the tracking drawn on it | 3, then 4 and 6 |
 | `pipeline/court.py` | Works out where the court is in each frame | 4 |
 | `pipeline/positions.py` | Turns pixels into feet on the court | 4 |
 | `checks/tracking_check.py` | Measures how accurate the tracking is | 5 |

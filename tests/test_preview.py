@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from hoopzam.pipeline.preview import REFEREE, draw_frame, make_preview, path_colour, trail
+from hoopzam.pipeline.preview import REFEREE, draw_court, draw_frame, make_preview, path_colour, trail
 
 POINTS = [{"frame": f, "box": [20 + f, 10, 40 + f, 60], "filled": False} for f in range(0, 20, 4)]
 TRACKS = {
@@ -40,3 +40,17 @@ def test_preview_has_one_picture_per_tracked_frame(tmp_path):
     assert int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) == 5
     assert capture.get(cv2.CAP_PROP_FPS) == 15
     capture.release()
+
+
+def test_court_lines_land_where_the_matrix_says():
+    image = np.zeros((500, 940, 3), dtype=np.uint8)
+    draw_court(image, [[0.1, 0, 0], [0, 0.1, 0], [0, 0, 1]], [])
+    assert image[250, 470].any()
+    assert image[250, 190].any()
+    assert not image[100, 350].any()
+
+
+def test_unread_court_draws_no_lines():
+    image = np.zeros((500, 940, 3), dtype=np.uint8)
+    draw_court(image, None, [])
+    assert not image[100:].any()

@@ -4,8 +4,10 @@ import argparse
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 from hoopzam.core.clips import data_dir
+from hoopzam.pipeline.court import LENGTH, WIDTH, convert, load_court
 from hoopzam.pipeline.track import load_tracks
 
 COLOURS = [
@@ -14,6 +16,8 @@ COLOURS = [
 ]
 REFEREE = (170, 170, 170)
 BALL = (0, 140, 255)
+COURT = (0, 255, 0)
+POINT = (0, 0, 255)
 
 
 def path_colour(path):
@@ -59,7 +63,52 @@ def draw_frame(image, tracks, frame, trail_seconds=1.0):
     return image
 
 
-def make_preview(video, tracks, out_file):
+def arc(x, y, radius, start, end):
+    angles = np.radians(np.linspace(start, end, 60))
+    return np.stack([x + radius * np.cos(angles), y + radius * np.sin(angles)], axis=1)
+
+
+def straight(x1, y1, x2, y2):
+    return np.linspace((x1, y1), (x2, y2), 60)
+
+
+def court_lines():
+    turn = np.degrees(np.arcsin(22 / 23.75))
+    half = [
+        straight(0, 0, 47, 0), straight(0, 50, 47, 50), straight(0, 0, 0, 50),
+        straight(0, 17, 19, 17), straight(0, 33, 19, 33), straight(19, 17, 19, 33),
+        straight(0, 3, 14.2, 3), straight(0, 47, 14.2, 47),
+        arc(5.25, 25, 23.75, -turn, turn), arc(5.25, 25, 4, -90, 90), arc(19, 25, 6, -90, 90),
+    ]
+    other = [np.stack([LENGTH - line[:, 0], line[:, 1]], axis=1) for line in half]
+    return half + other + [straight(47, 0, 47, WIDTH), arc(47, 25, 6, 0, 360)]
+
+# draws the real court lines back onto the video
+# this is for esting/checking
+def draw_court(image, matrix, points, min_score=0.5):
+    if matrix is None:
+        cv2.putText(image, "court not read", (30, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, POINT, 2, cv2.LINE_AA)
+        return
+    height, width = image.shape[:2]
+    back = np.linalg.inv(np.asarray(matrix, dtype=float))
+    middle = convert(matrix, [[width / 2, height * 0.6]])[0]
+    in_front = np.sign(back[2] @ [*middle, 1])
+    for line in court_lines():
+        depth = (line @ back[2, :2] + back[2, 2]) * in_front
+        line = line[depth > 0]
+        if len(line) < 2:
+            continue
+        spots = convert(back, line)
+        near = (np.abs(spots - [width / 2, height / 2]) < [width, height]).all(axis=1)
+        for i in range(1, len(spots)):
+            if near[i - 1] and near[i]:
+                cv2.line(image, tuple(map(int, spots[i - 1])), tuple(map(int, spots[i])), COURT, 1, cv2.LINE_AA)
+    for point in points:
+        if point["score"] >= min_score:
+            cv2.circle(image, tuple(map(int, point["spot"])), 5, POINT, 2, cv2.LINE_AA)
+
+
+def make_preview(video, tracks, out_file, court=None):
     capture = cv2.VideoCapture(str(video))
     size = (int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)))
     Path(out_file).parent.mkdir(parents=True, exist_ok=True)
@@ -69,6 +118,8 @@ def make_preview(video, tracks, out_file):
     while capture.grab():
         if index in wanted:
             _, image = capture.retrieve()
+            if court:
+                draw_court(image, court[1].get(index), court[0].get(index, []))
             writer.write(draw_frame(image, tracks, index))
         index += 1
     capture.release()
@@ -80,13 +131,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("clip")
     parser.add_argument("--tracks", default=root / "tracks")
+    parser.add_argument("--court", default=root / "court")
+    parser.add_argument("--lines", action="store_true")
     parser.add_argument("--out", default=root / "previews")
     args = parser.parse_args()
 
     clip = Path(args.clip)
     tracks = load_tracks(Path(args.tracks) / clip.parent.name / f"{clip.stem}.json")
-    out_file = Path(args.out) / clip.parent.name / f"{clip.stem}.mp4"
-    make_preview(clip, tracks, out_file)
+    court = load_court(Path(args.court) / clip.parent.name / f"{clip.stem}.json") if args.lines else None
+    out_file = Path(args.out) / clip.parent.name / f"{clip.stem}{'_court' if court else ''}.mp4"
+    make_preview(clip, tracks, out_file, court)
     print(f"saved {out_file}")
 
 

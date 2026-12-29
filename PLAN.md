@@ -55,7 +55,7 @@ Things to know:
 - Some events share the same video file, so duplicates have to be removed or a play will match itself.
 - The label files use `;` between columns, not commas.
 - There are no labels for play type (pick and roll, off-ball screen) or team name. Team comes from the jersey colour and the game.
-- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. Anything public uses the 3-on-3 footage.
+- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. The public demo, README images and docs use the 3-on-3 footage. The one exception is the demo video in step 12: I upload it to YouTube and the README only links to it.
 
 ## Steps
 
@@ -85,16 +85,17 @@ Things to know:
   - [x] Smooth it between frames and skip frames where the court can't be read (close-ups, replays)
   - [x] `positions.py` turns each player's feet into a spot on the court
   - [x] Tests, doc
-- [ ] Step 5: Tracking check on 20 clips (the go or no-go: is the tracking accurate enough for matching to work?)
-  - [ ] Pick 20 clips that weren't used while building
-  - [ ] Small tool where I click known court spots and count the players I can see
-  - [ ] `tracking_check.py` reports court error in feet, players found and broken paths
-  - [ ] Test on NBA clips from outside BARD (other games, other camera feeds) and report the results separately
-  - [ ] Decide: go, fix, or switch to the backup plan
-  - [ ] Tests, doc
+- [x] Step 5: Tracking check on 20 clips (the go or no-go: is the tracking accurate enough for matching to work?)
+  - [x] Pick 20 clips that weren't used while building
+  - [x] Small tool where I click known court spots and count the players I can see
+  - [x] `tracking_check.py` reports court error in feet, players found and broken paths
+  - [x] Test on NBA clips from outside BARD (other games, other camera feeds) and report the results separately
+  - [x] Decide: go, fix, or switch to the backup plan
+  - [x] Tests, doc
 - [ ] Step 6: Team colours (split players into two teams and leave out the referees)
   - [ ] `teams.py` groups players by jersey
   - [ ] One team per player for the whole clip, by majority vote
+  - [ ] Join broken paths using team colour and position (57 of 255 player paths broke mid-play in step 5). Pick the settings on clips that aren't in the 20 or the outside ones, then report broken paths before and after
   - [ ] Link jersey colour to team name for each game
   - [ ] Team colours in the preview video
   - [ ] Tests, doc
@@ -107,6 +108,7 @@ Things to know:
 - [ ] Step 8: Find similar plays (the matching engine)
   - [ ] `match.py` scores how close two plays are
   - [ ] Pair up players between the two plays, so I know who matches who
+  - [ ] Mirrored plays count as a match: compare each play the normal way and flipped left to right, keep the better score and save whether it was flipped (with a test)
   - [ ] `search.py` ranks the whole library for one play, without repeats
   - [ ] Self-test: blur a play's paths and check it can still find itself
   - [ ] Tests, doc
@@ -127,6 +129,7 @@ Things to know:
   - [ ] "Find more like this" button and ranked results
   - [ ] Side-by-side view, both clips playing together
   - [ ] Matching players light up in the same colour in both clips
+  - [ ] "Mirrored" label on results that matched flipped
   - [ ] Filters: action, made or missed, team
   - [ ] Accuracy page
   - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer, not the public demo)
@@ -134,7 +137,8 @@ Things to know:
 - [ ] Step 12: Public demo and release
   - [ ] Run the 3-on-3 footage through Hoopzam (the camera barely moves, so the court is clicked once per video)
   - [ ] Demo version with results worked out ahead of time, hosted free on GitHub Pages
-  - [ ] README with a demo GIF and the accuracy table
+  - [ ] README with a demo GIF (3-on-3 footage) and the accuracy table
+  - [ ] Demo video for the README and my portfolio: a screen recording of the app with NBA 5 on 5 clips. I put it on YouTube and the README links to it
   - [ ] GitHub release
   - [ ] Tests, doc
 

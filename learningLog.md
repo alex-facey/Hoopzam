@@ -14,3 +14,5 @@
 - Evaluate results by human eye 
 - idk is always better then a gues sbc a wrong answer looks like a right one
 - every test has a blind spot (hidden players)
+- save as you go on long runs(checkpoints)
+- SQLite: a whole database in one file with no server to run

@@ -16,3 +16,4 @@
 - every test has a blind spot (hidden players)
 - save as you go on long runs(checkpoints)
 - SQLite: a whole database in one file with no server to run
+- A play with only a few comparable players looks very alike unless missing moments cost something

@@ -11,6 +11,8 @@ Runs the whole pipeline on every clip of three games on Kaggle, cuts the results
 | Plays turned around to face the same basket | 367 |
 | Clips that gave no play | 23 (17 had under 5 seconds of readable court, 6 had paths too incomplete) |
 
+Step 8 changed how plays are cut and turned: see [Step 8](08-find-similar-plays.md). The numbers above are from before that change.
+
 ## New concepts
 
 - **Resuming:** every finished clip is saved right away and skipped next time, so a stopped run loses almost nothing.

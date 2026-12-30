@@ -69,6 +69,14 @@ def load_play(db, play_id):
     return play
 
 
+def load_pieces(db):
+    query = "SELECT plays.id, plays.start_frame, plays.end_frame, clips.path AS clip, clips.fps, clips.step FROM plays JOIN clips ON clips.id = plays.clip_id ORDER BY plays.id"
+    pieces = {row["id"]: {**dict(row), "paths": []} for row in db.execute(query)}
+    for path in db.execute("SELECT * FROM paths ORDER BY play_id, coverage DESC, path_id"):
+        pieces[path["play_id"]]["paths"].append({"id": path["path_id"], "team": path["team"], "coverage": path["coverage"], "spots": json.loads(path["spots"])})
+    return list(pieces.values())
+
+
 def build(library, db_file):
     library, db_file = Path(library), Path(db_file)
     clips = json.loads((library / "plays.json").read_text())

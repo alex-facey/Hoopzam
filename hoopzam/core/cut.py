@@ -1,9 +1,11 @@
 # cuts clip into 5 second plays then it turns the plays to face the same basket
 # matching needs plays of the same length and direction to compare them fairly
-from bisect import bisect_right
+from bisect import bisect_left
 from statistics import median
 
 LENGTH, WIDTH = 94.0, 50.0
+SETTLED_FEET = 15.0
+FEWEST_PLAYERS = 4
 
 
 def players_by_shot(positions):
@@ -29,22 +31,28 @@ def window_paths(paths, start, length, step):
 def completeness(paths, players=10):
     return sum(path["coverage"] ** 2 for path in paths[:players]) / players
 
-# picks the set of non overlapping windows with the highest total score
-# taking the single best window first could block two other good ones
-def pick_windows(scored, length):
-    starts = [start for start, _ in scored]
-    best = [(0.0, [])]
-    for i, (start, score) in enumerate(scored):
-        total, chosen = best[bisect_right(starts, start - length, 0, i)]
-        best.append(max(best[i], (total + score, chosen + [start]), key=lambda option: option[0]))
-    return best[-1][1]
+# decides which end each moment belongs to 
+# while players run between ends , their postiion alone points the wrong way
+def frame_sides(players):
+    xs = {}
+    for path in players:
+        for spot in path["spots"]:
+            xs.setdefault(spot["frame"], []).append(spot["x"])
+    settled = {}
+    for frame, values in xs.items():
+        if len(values) >= FEWEST_PLAYERS and abs(median(values) - LENGTH / 2) > SETTLED_FEET:
+            settled[frame] = median(values) > LENGTH / 2
+    known = sorted(settled)
+    if not known:
+        right = median(x for values in xs.values() for x in values) > LENGTH / 2
+        return dict.fromkeys(xs, right)
+    return {frame: settled[known[min(bisect_left(known, frame), len(known) - 1)]] for frame in xs}
 
-# looks at where players are in the last second
-# by the end of a play, players are usually at the basket being attacked
-def attacks_right(paths, end, fps):
-    spots = [spot for path in paths for spot in path["spots"]]
-    last = [spot["x"] for spot in spots if spot["frame"] >= end - fps]
-    return median(last or [spot["x"] for spot in spots]) > LENGTH / 2
+
+def attacks_right(sides, start, end):
+    votes = [right for frame, right in sides.items() if start <= frame < end]
+    return sum(votes) > len(votes) / 2
+
 
 # flips both x and y
 # flipping both is a turn, so a play on the left wing stays on the left wig, flipping only x would make a mirror image
@@ -55,26 +63,36 @@ def rotate(paths):
     ]
 
 
-def cut_clip(positions, seconds=5.0, min_completeness=0.5):
+def piece_starts(first, last, stride):
+    if last < first:
+        return []
+    starts = list(range(first, last + 1, stride))
+    if starts[-1] != last:
+        starts.append(last)
+    return starts
+
+# cuts a new 5 second piece every second
+# two similar actions rarely start at the same moment in their clips
+def cut_clip(positions, seconds=5.0, every=1.0, min_completeness=0.5):
     fps, step = positions["fps"], positions["step"]
     length = round(seconds * fps)
+    stride = max(1, round(every * fps / step)) * step
     plays = []
     for shot, players in sorted(players_by_shot(positions).items()):
         frames = [spot["frame"] for path in players for spot in path["spots"]]
-        scored = []
-        for start in range(min(frames), max(frames) + step - length + 1, step):
-            score = completeness(window_paths(players, start, length, step))
-            if score >= min_completeness:
-                scored.append((start, score))
-        for start in pick_windows(scored, length):
+        sides = frame_sides(players)
+        for start in piece_starts(min(frames), max(frames) + step - length, stride):
             paths = window_paths(players, start, length, step)
-            rotated = attacks_right(paths, start + length, fps)
+            score = completeness(paths)
+            if score < min_completeness:
+                continue
+            rotated = attacks_right(sides, start, start + length)
             plays.append({
                 "start": start,
                 "end": start + length,
                 "shot": shot,
                 "rotated": rotated,
-                "completeness": completeness(paths),
+                "completeness": score,
                 "paths": rotate(paths) if rotated else paths,
             })
     return plays

@@ -1,4 +1,4 @@
-from hoopzam.core.cut import LENGTH, WIDTH, completeness, cut_clip, pick_windows, window_paths
+from hoopzam.core.cut import LENGTH, WIDTH, completeness, cut_clip, piece_starts, window_paths
 
 
 def path(number, frames, x=20.0, y=10.0, shot=0, label="player", filled=False):
@@ -21,29 +21,22 @@ def test_filled_spots_are_not_counted_as_seen():
     assert [found["coverage"] for found in window_paths(people, 0, 50, 1)] == [0.5]
 
 
-def test_picked_windows_never_overlap():
-    scored = [(0, 0.6), (1, 0.9), (50, 0.6), (51, 0.7)]
-    assert pick_windows(scored, 50) == [1, 51]
+def test_pieces_start_every_stride_and_reach_the_end():
+    assert piece_starts(0, 25, 10) == [0, 10, 20, 25]
+    assert piece_starts(0, 20, 10) == [0, 10, 20]
+    assert piece_starts(0, -1, 10) == []
 
 
-def test_two_plays_beat_one_slightly_better_play():
-    scored = [(0, 0.6), (25, 0.9), (50, 0.6)]
-    assert pick_windows(scored, 50) == [0, 50]
-
-
-def test_cuts_five_second_plays():
-    plays = cut_clip(clip([path(n, range(120)) for n in range(10)]))
-    assert len(plays) == 2
+def test_cuts_overlapping_five_second_pieces():
+    plays = cut_clip(clip([path(n, range(75)) for n in range(10)]))
+    assert [play["start"] for play in plays] == [0, 10, 20, 25]
     assert all(play["end"] - play["start"] == 50 for play in plays)
-    assert plays[0]["end"] <= plays[1]["start"]
 
 
-def test_picks_the_stretch_with_whole_paths():
-    broken = [path(n, range(0, 20)) for n in range(10)]
-    whole = [path(n + 10, range(20, 70)) for n in range(10)]
-    plays = cut_clip(clip(broken + whole))
-    assert [play["start"] for play in plays] == [20]
-    assert plays[0]["completeness"] == 1.0
+def test_leaves_out_pieces_with_broken_paths():
+    broken = [path(n, range(0, 10)) for n in range(10)]
+    whole = [path(n + 10, range(40, 100)) for n in range(10)]
+    assert min(play["start"] for play in cut_clip(clip(broken + whole))) >= 10
 
 
 def test_short_or_empty_stretches_make_no_play():
@@ -75,8 +68,23 @@ def test_left_end_is_left_alone():
     assert play["paths"][0]["spots"][0]["x"] == 14.0
 
 
-def test_direction_comes_from_where_the_play_ends():
-    people = [path(n, range(35), x=20.0) for n in range(10)]
-    for number, person in enumerate(people):
-        person["spots"] += path(number, range(35, 50), x=80.0)["spots"]
-    assert cut_clip(clip(people))[0]["rotated"]
+def moving(number, spots):
+    return {"id": number, "label": "player", "team": 1, "shot": 0, "spots": [{"frame": frame, "x": x, "y": 10.0, "filled": False} for frame, x in enumerate(spots)]}
+
+
+def test_pieces_of_one_possession_face_the_same_basket():
+    xs = [14.0] * 60 + [47.0] * 10
+    plays = cut_clip(clip([moving(n, xs) for n in range(10)]))
+    assert len(plays) > 1
+    assert not any(play["rotated"] for play in plays)
+
+
+def test_running_to_the_other_end_counts_as_the_new_direction():
+    xs = [14.0] * 10 + [50.0] * 30 + [80.0] * 10
+    assert cut_clip(clip([moving(n, xs) for n in range(10)]))[0]["rotated"]
+
+
+def test_a_frame_with_very_few_players_does_not_set_the_direction():
+    people = [moving(n, [14.0] * 50) for n in range(10)]
+    people.append(path(20, range(50, 90), x=90.0))
+    assert not cut_clip(clip(people))[0]["rotated"]

@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from hoopzam.core.clips import data_dir
+from hoopzam.core.search import load_library, search_clip
 from hoopzam.pipeline.court import LENGTH, WIDTH, convert, load_court
 from hoopzam.pipeline.track import load_tracks
 
@@ -25,6 +26,8 @@ TEAM_COLOURS = {
 }
 NO_TEAM = (255, 0, 255)
 POINT = (0, 0, 255)
+MATCH_FPS = 15
+MATCH_HEIGHT = 480
 
 # picks the ring color: grey for refs, the team colour for players and pin kif tema is unknown
 def path_colour(path, teams=None):
@@ -149,6 +152,69 @@ def make_preview(video, tracks, out_file, court=None):
     writer.release()
 
 
+def window_frames(start, end, processed, fps):
+    processed = np.asarray(processed)
+    times = start + np.arange(round((end - start) * MATCH_FPS)) / MATCH_FPS
+    return [int(processed[np.abs(processed - time * fps).argmin()]) for time in times]
+
+
+def read_frames(video, wanted):
+    capture = cv2.VideoCapture(str(video))
+    images = {}
+    index = 0
+    while index <= max(wanted) and capture.grab():
+        if index in wanted:
+            images[index] = capture.retrieve()[1]
+        index += 1
+    capture.release()
+    return images
+
+
+def match_side(video, tracks, start, end, numbers, title):
+    frames = window_frames(start, end, tracks["frames"], tracks["fps"])
+    images = read_frames(video, set(frames))
+    shown = []
+    for frame in frames:
+        image = images[frame].copy()
+        for path in tracks["people"]:
+            if path["id"] in numbers:
+                draw_person(image, {**path, "id": numbers[path["id"]], "label": "player"}, frame, tracks["fps"])
+        width = round(image.shape[1] * MATCH_HEIGHT / image.shape[0])
+        image = cv2.resize(image, (width, MATCH_HEIGHT))
+        cv2.putText(image, title, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 5, cv2.LINE_AA)
+        cv2.putText(image, title, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+        shown.append(image)
+    return shown
+
+
+def save_video(images, out_file, fps):
+    Path(out_file).parent.mkdir(parents=True, exist_ok=True)
+    size = (images[0].shape[1], images[0].shape[0])
+    writer = cv2.VideoWriter(str(out_file), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    for image in images:
+        writer.write(image)
+    writer.release()
+
+
+def make_match_preview(root, clip, out_folder):
+    results = search_clip(load_library(root / "library.db"), clip, top=1)
+    if not results:
+        raise SystemExit(f"no plays for {clip}")
+    found = results[0]
+    mirrored = " (mirrored)" if found["flipped"] else ""
+    sides = [
+        (clip, found["query_start"], found["query_end"], {mine: n for n, (mine, _) in enumerate(found["pairs"], start=1)}, "your clip"),
+        (found["clip"], found["start"], found["end"], {theirs: n for n, (_, theirs) in enumerate(found["pairs"], start=1)}, f"match{mirrored}"),
+    ]
+    shown = []
+    for name, start, end, numbers, title in sides:
+        tracks = load_tracks(root / "library" / "teams" / Path(name).with_suffix(".json"))
+        shown.append(match_side(root / "clips" / name, tracks, start, end, numbers, f"{title}: {name} {start:.1f}s to {end:.1f}s"))
+    out_file = Path(out_folder) / "matches" / f"{Path(clip).parent.name}_{Path(clip).stem}.mp4"
+    save_video([np.hstack(pair) for pair in zip(*shown)], out_file, MATCH_FPS)
+    print(f"{clip} and {found['clip']}: {found['score']:.2f} ft{mirrored}, saved {out_file}")
+
+
 def main():
     root = data_dir()
     parser = argparse.ArgumentParser()
@@ -157,8 +223,13 @@ def main():
     parser.add_argument("--court", default=root / "court")
     parser.add_argument("--lines", action="store_true")
     parser.add_argument("--teams", action="store_true")
+    parser.add_argument("--match", action="store_true")
     parser.add_argument("--out", default=root / "previews")
     args = parser.parse_args()
+
+    if args.match:
+        make_match_preview(root, args.clip, args.out)
+        return
 
     clip = Path(args.clip)
     tracks = load_tracks((root / "teams" if args.teams else Path(args.tracks)) / clip.parent.name / f"{clip.stem}.json")

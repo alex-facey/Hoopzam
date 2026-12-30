@@ -100,11 +100,11 @@ Things to know:
   - [x] Team colours in the preview video
   - [x] Tests, doc
 - [ ] Step 7: Build the play library (run everything on three games and save it in a database)
-  - [ ] Download two more games
-  - [ ] `run_library.py` runs every clip on Kaggle and can pick up where it stopped
-  - [ ] Cut each clip into 5-second plays, all facing the same basket
-  - [ ] `db.py` saves plays, labels and paths in SQLite
-  - [ ] Tests, doc
+  - [x] Download two more games
+  - [x] `run_library.py` runs every clip on Kaggle and can pick up where it stopped
+  - [x] Cut each clip into 5-second plays, all facing the same basket
+  - [x] `db.py` saves plays, labels and paths in SQLite
+  - [x] Tests, doc
 - [ ] Step 8: Find similar plays (the matching engine)
   - [ ] `match.py` scores how close two plays are
   - [ ] Pair up players between the two plays, so I know who matches who
@@ -181,6 +181,7 @@ hoopzam/
       run_library.py
     core/
       clips.py
+      cut.py
       db.py
       match.py
       search.py
@@ -215,6 +216,7 @@ data folder   (data/ by default, or HOOPZAM_DATA in .env)
 | `checks/tracking_check.py` | Measures how accurate the tracking is | 5 |
 | `pipeline/teams.py` | Splits players into two teams | 6 |
 | `pipeline/run_library.py` | Runs the whole pipeline on every clip | 7 |
+| `core/cut.py` | Cuts clips into 5-second plays that face the same basket | 7 |
 | `core/db.py` | Saves and loads plays from SQLite | 7 |
 | `core/match.py` | Scores how close two plays are | 8 |
 | `core/search.py` | Ranks the library for one play | 8 |

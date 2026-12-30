@@ -1,3 +1,5 @@
+# runs the whole pipeline on every clip of three games
+# hundreds of lips are too slow for my laptop so it rusns on kaggles free GPU
 import argparse
 import hashlib
 import json
@@ -81,6 +83,8 @@ def process_clip(detector, court_model, clips_dir, labels_dir, results, clip):
     teams = split_teams(tracks, jerseys, floor, courts, game_colours(labels_dir, Path(clip).parent.name))
     save_tracks(teams, result_file(results, "teams", clip))
     positions = {"fps": teams["fps"], "step": teams["step"], "teams": teams["teams"], "people": place_people(teams, courts)}
+    # writes to a temporary file thenr enames it
+    # this file marks a clip as done so a crash halfway must not leave a half written one behind
     out_file = result_file(results, "positions", clip)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     spare = out_file.with_suffix(".tmp")
@@ -94,6 +98,8 @@ def run_clips(clips, process, results, worker, deadline, clock=time.time):
     todo = [clip for clip in clips if not is_done(results, clip) and clip not in failed]
     longest = 0.0
     for number, clip in enumerate(todo, start=1):
+        # stops if next clip might not finish in time 
+        # kaggle cuts off long runs and stopping early leaves time to pack the results
         if clock() + longest > deadline:
             print(f"[{worker}] out of time with {len(todo) - number + 1} clips left", flush=True)
             break
@@ -162,6 +168,8 @@ def run_workers(args, results, archive, workers, gpus, start=start_worker, wait=
                 continue
             add_line(Path(results) / f"failed_{worker}.txt", {"clip": current.read_text(), "error": f"worker crashed with exit code {code}"})
             current.unlink()
+            # marks the clip that crashed a worker as fialed and starts a new worker
+            # one bad clip shouldnt stop the run or crash it again and again
             if restarts < most_restarts and time.time() < args.deadline:
                 restarts += 1
                 running[worker] = start(args, worker, workers, gpus)

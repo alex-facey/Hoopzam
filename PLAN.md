@@ -92,7 +92,7 @@ Things to know:
   - [x] Test on NBA clips from outside BARD (other games, other camera feeds) and report the results separately
   - [x] Decide: go, fix, or switch to the backup plan
   - [x] Tests, doc
-- [ ] Step 6: Team colours (split players into two teams and leave out the referees)
+- [x] Step 6: Team colours (split players into two teams and leave out the referees)
   - [x] `teams.py` groups players by jersey
   - [x] One team per player for the whole clip, by majority vote
   - [x] Join broken paths using team colour and position (57 of 255 player paths broke mid-play in step 5). Pick the settings on clips that aren't in the 20 or the outside ones, then report broken paths before and after

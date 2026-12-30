@@ -26,7 +26,7 @@ def place_people(tracks, courts):
             if on_court(x, y):
                 spots.append({"frame": point["frame"], "x": round(float(x), 2), "y": round(float(y), 2), "filled": point["filled"]})
         if spots:
-            placed.append({"id": path["id"], "label": path["label"], "shot": path["shot"], "spots": spots})
+            placed.append({"id": path["id"], "label": path["label"], "team": path.get("team"), "shot": path["shot"], "spots": spots})
     return placed
 
 
@@ -45,7 +45,7 @@ def main():
     people = place_people(tracks, courts)
     out_file = Path(args.out) / name
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    out_file.write_text(json.dumps({"fps": tracks["fps"], "step": tracks["step"], "people": people}))
+    out_file.write_text(json.dumps({"fps": tracks["fps"], "step": tracks["step"], "teams": tracks.get("teams", []), "people": people}))
     print(f"{tracks_file.name}: placed {len(people)} of {len(tracks['people'])} people, saved {out_file}")
 
 

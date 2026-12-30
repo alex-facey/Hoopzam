@@ -17,11 +17,26 @@ COLOURS = [
 REFEREE = (170, 170, 170)
 BALL = (0, 140, 255)
 COURT = (0, 255, 0)
+TEAM_COLOURS = {
+    "white": (255, 255, 255), "black": (20, 20, 20), "gray": (175, 175, 175), "red": (50, 50, 235),
+    "maroon": (60, 30, 150), "orange": (30, 125, 255), "yellow": (40, 215, 255), "green": (80, 190, 40),
+    "teal": (190, 180, 30), "light blue": (255, 200, 110), "blue": (240, 110, 30), "navy": (130, 60, 20),
+    "purple": (190, 60, 130), "pink": (190, 120, 255),
+}
+NO_TEAM = (255, 0, 255)
 POINT = (0, 0, 255)
 
+# picks the ring color: grey for refs, the team colour for players and pin kif tema is unknown
+def path_colour(path, teams=None):
+    if path["label"] == "referee":
+        return REFEREE
+    if not teams:
+        return COLOURS[(path["id"] - 1) % len(COLOURS)]
+    return TEAM_COLOURS[teams[path["team"] - 1]["colour"]] if path["team"] else NO_TEAM
 
-def path_colour(path):
-    return REFEREE if path["label"] == "referee" else COLOURS[(path["id"] - 1) % len(COLOURS)]
+
+def outline(colour):
+    return (0, 0, 0) if sum(colour) > 380 else (255, 255, 255)
 
 
 def feet_pixel(box):
@@ -32,19 +47,27 @@ def trail(points, frame, length):
     return [feet_pixel(p["box"]) for p in points if frame - length <= p["frame"] <= frame]
 
 
-def draw_person(image, path, frame, length):
+def draw_person(image, path, frame, length, teams=None):
     now = next((p for p in path["points"] if p["frame"] == frame), None)
     if now is None:
         return
-    colour = path_colour(path)
-    spots = trail(path["points"], frame, length)
+    colour = path_colour(path, teams)
+    edge = outline(colour)
+    referee = bool(teams) and path["label"] == "referee"
+    spots = [] if referee else trail(path["points"], frame, length)
+    if teams:
+        for i in range(1, len(spots)):
+            cv2.line(image, spots[i - 1], spots[i], edge, 3 + round(3 * i / len(spots)), cv2.LINE_AA)
     for i in range(1, len(spots)):
         cv2.line(image, spots[i - 1], spots[i], colour, 1 + round(3 * i / len(spots)), cv2.LINE_AA)
     x, y = feet_pixel(now["box"])
     width = max(8, int((now["box"][2] - now["box"][0]) * 0.45))
-    cv2.ellipse(image, (x, y), (width, max(3, width // 3)), 0, 0, 360, colour, 2, cv2.LINE_AA)
-    cv2.putText(image, str(path["id"]), (x - 8, y + width // 3 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 4, cv2.LINE_AA)
-    cv2.putText(image, str(path["id"]), (x - 8, y + width // 3 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, colour, 2, cv2.LINE_AA)
+    if teams and not referee:
+        cv2.ellipse(image, (x, y), (width, max(3, width // 3)), 0, 0, 360, edge, 6, cv2.LINE_AA)
+    cv2.ellipse(image, (x, y), (width, max(3, width // 3)), 0, 0, 360, colour, 1 if referee else 3 if teams else 2, cv2.LINE_AA)
+    text = "ref" if referee else str(path["id"])
+    cv2.putText(image, text, (x - 8, y + width // 3 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, edge, 4, cv2.LINE_AA)
+    cv2.putText(image, text, (x - 8, y + width // 3 + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.55, colour, 2, cv2.LINE_AA)
 
 # draws a thick circle for a ball that was seen and a thin one for a fileld in spot 
 def draw_ball(image, ball, frame):
@@ -58,7 +81,7 @@ def draw_ball(image, ball, frame):
 
 def draw_frame(image, tracks, frame, trail_seconds=1.0):
     for path in tracks["people"]:
-        draw_person(image, path, frame, trail_seconds * tracks["fps"])
+        draw_person(image, path, frame, trail_seconds * tracks["fps"], tracks.get("teams"))
     draw_ball(image, tracks["ball"], frame)
     return image
 
@@ -133,13 +156,14 @@ def main():
     parser.add_argument("--tracks", default=root / "tracks")
     parser.add_argument("--court", default=root / "court")
     parser.add_argument("--lines", action="store_true")
+    parser.add_argument("--teams", action="store_true")
     parser.add_argument("--out", default=root / "previews")
     args = parser.parse_args()
 
     clip = Path(args.clip)
-    tracks = load_tracks(Path(args.tracks) / clip.parent.name / f"{clip.stem}.json")
+    tracks = load_tracks((root / "teams" if args.teams else Path(args.tracks)) / clip.parent.name / f"{clip.stem}.json")
     court = load_court(Path(args.court) / clip.parent.name / f"{clip.stem}.json") if args.lines else None
-    out_file = Path(args.out) / clip.parent.name / f"{clip.stem}{'_court' if court else ''}.mp4"
+    out_file = Path(args.out) / clip.parent.name / f"{clip.stem}{'_teams' if args.teams else ''}{'_court' if court else ''}.mp4"
     make_preview(clip, tracks, out_file, court)
     print(f"saved {out_file}")
 

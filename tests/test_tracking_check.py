@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from hoopzam.checks.tracking_check import (
-    best_stretch, broken_paths, court_errors, found_share, is_readable, list_questions,
-    load_answers, players_at, readable_label, save_answers, spot_feet, summary, verdict, zoom,
+    best_stretch, broken_paths, court_errors, found_share, hide_everyone, is_readable, list_questions,
+    load_answers, players_at, readable_label, save_answers, spot_feet, summary, team_crowds, verdict, zoom,
 )
 
 TENTH = [[0.1, 0, 0], [0, 0.1, 0], [0, 0, 1]]
@@ -93,3 +93,23 @@ def test_answers_survive_closing_the_tool(tmp_path):
 
 def test_zoom_works_at_the_edge_of_the_picture():
     assert zoom(np.zeros((720, 1280, 3), np.uint8), 0, 719).shape == (352, 352, 3)
+
+
+def hidden(*places):
+    people = [{**path(i, *range(0, 200, 4), box=(x, 300, x + 40, 400)), "team": team} for i, (x, team) in enumerate(places)]
+    return {"fps": 60.0, "step": 4, "frames": list(range(0, 200, 4)), "people": people}
+
+
+def test_hidden_players_who_are_far_apart_are_joined_right():
+    courts = {frame: TENTH for frame in range(0, 200, 4)}
+    assert hide_everyone(hidden((100, 1), (800, 1), (110, 2)), courts, 80, 0.5) == (3, 0, 0)
+
+
+def test_hidden_teammates_side_by_side_are_left_broken():
+    courts = {frame: TENTH for frame in range(0, 200, 4)}
+    assert hide_everyone(hidden((100, 1), (110, 1)), courts, 80, 0.5) == (0, 0, 2)
+
+
+def test_six_players_in_one_team_is_counted():
+    crowded, checked = team_crowds(hidden(*[(100 * i, 1) for i in range(6)]))
+    assert (crowded, checked) == (50, 100)

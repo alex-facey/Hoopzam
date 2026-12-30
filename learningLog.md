@@ -12,3 +12,5 @@
 - Drawing the result on the video shows mistakes that the numbers hide
 - Set conditions/pass rates before you see the score
 - Evaluate results by human eye 
+- idk is always better then a gues sbc a wrong answer looks like a right one
+- every test has a blind spot (hidden players)

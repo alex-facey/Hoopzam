@@ -9,7 +9,9 @@ import numpy as np
 
 from hoopzam.core.clips import data_dir
 from hoopzam.pipeline.court import LENGTH, WIDTH, convert, load_court
+from hoopzam.pipeline.positions import place_people
 from hoopzam.pipeline.preview import court_lines
+from hoopzam.pipeline.teams import choose_joins
 from hoopzam.pipeline.track import load_tracks
 
 # list of court spots with there real position in feet
@@ -223,14 +225,14 @@ def readable_label(courts, fps, step, seconds=5):
 
 # counts player paths that start or stop mid play while the player is away from the pictures edge
 # a player leaving the picture is normal, A path that stops in the middle means the app lost them
-def broken_paths(tracks, people, width=1280, height=720, edge=15, slack=3):
+def broken_ids(tracks, people, width=1280, height=720, edge=15, slack=3):
     on_court = {p["id"] for p in people}
     shots = {}
     for path in tracks["people"]:
         frames = [p["frame"] for p in path["points"]]
         first, last = shots.get(path["shot"], (frames[0], frames[-1]))
         shots[path["shot"]] = min(first, frames[0]), max(last, frames[-1])
-    total = broken = 0
+    total, broken = 0, []
     for path in tracks["people"]:
         if path["label"] != "player" or path["id"] not in on_court:
             continue
@@ -241,9 +243,14 @@ def broken_paths(tracks, people, width=1280, height=720, edge=15, slack=3):
             x1, y1, x2, y2 = point["box"]
             inside = x1 > edge and x2 < width - edge and y2 < height - edge
             if missing > slack * tracks["step"] and inside:
-                broken += 1
+                broken.append(path["id"])
                 break
     return broken, total
+
+
+def broken_paths(tracks, people):
+    broken, total = broken_ids(tracks, people)
+    return len(broken), total
 
 
 def summary(rows):
@@ -265,15 +272,15 @@ def verdict(error, found, readable):
     return "NO GO"
 
 
-def score(pictures, answers, root):
+def score(pictures, answers, root, folder="tracks"):
     given = dict(zip(list_questions(pictures), answers))
     rows, counts, clips = [], [], {}
     for i, picture in enumerate(pictures):
         name = Path(picture["game"]) / f"{picture['clip']}.json"
         if name not in clips:
             _, courts = load_court(root / "court" / name)
-            tracks = load_tracks(root / "tracks" / name)
-            people = json.loads((root / "positions" / name).read_text())["people"]
+            tracks = load_tracks(root / folder / name)
+            people = place_people(tracks, courts)
             clips[name] = {"courts": courts, "tracks": tracks, "people": people, "game": picture["game"], "clip": picture["clip"], "fast": picture["fast"]}
         clip = clips[name]
         matrix = clip["courts"].get(picture["frame"])
@@ -283,8 +290,8 @@ def score(pictures, answers, root):
     return rows, counts, list(clips.values())
 
 
-def report(pictures, answers, root):
-    rows, counts, clips = score(pictures, answers, root)
+def report(pictures, answers, root, folder="tracks"):
+    rows, counts, clips = score(pictures, answers, root, folder)
     print("Court error")
     print(f"  all: {summary(rows)}")
     for game in dict.fromkeys(p["game"] for p in pictures):
@@ -317,15 +324,106 @@ def report(pictures, answers, root):
     return typical, found_share(counts), readable
 
 
+def team_crowds(tracks):
+    counts = {}
+    for path in tracks["people"]:
+        if path["label"] == "player" and path["team"]:
+            for point in path["points"]:
+                key = point["frame"], path["team"]
+                counts[key] = counts.get(key, 0) + 1
+    return sum(count > 5 for count in counts.values()), 2 * len(tracks["frames"])
+
+# hides all players at one moment, joins them again and counts right, wrong, and left broken
+def hide_everyone(tracks, courts, start, seconds, min_points=5):
+    end = start + seconds * tracks["fps"]
+    slack = 2 * tracks["step"]
+    pieces, answers = [], {}
+    for path in tracks["people"]:
+        if path["label"] != "player" or not path["team"]:
+            continue
+        points = [point for point in path["points"] if not point["filled"]]
+        before = [point for point in points if point["frame"] <= start]
+        after = [point for point in points if point["frame"] >= end]
+        for part in (before, after):
+            if len(part) >= min_points:
+                pieces.append({**path, "points": part})
+        if min(len(before), len(after)) >= min_points and start - before[-1]["frame"] <= slack and after[0]["frame"] - end <= slack:
+            answers[len(pieces) - 2] = len(pieces) - 1
+    joins = choose_joins(pieces, courts, tracks["fps"])
+    right = sum(joins.get(i) == j for i, j in answers.items())
+    wrong = sum(i in joins and joins[i] != j for i, j in answers.items())
+    return right, wrong, len(answers) - right - wrong
+
+
+def hide_test(clips, seconds, every=0.5):
+    total = np.zeros(3, dtype=int)
+    for clip in clips:
+        tracks = clip["after"]
+        fps, frames = tracks["fps"], tracks["frames"]
+        for start in range(frames[0] + round(every * fps), frames[-1] - round(every * fps), round(every * fps)):
+            total += hide_everyone(tracks, clip["courts"], start, seconds)
+    return total
+
+
+def join_picture(video, path, join, shots=4):
+    last, first = join
+    real = [point for point in path["points"] if not point["filled"]]
+    before = [point for point in real if point["frame"] <= last]
+    after = [point for point in real if point["frame"] >= first]
+    crops = []
+    for points in (before[-15:], after[:15]):
+        for i in np.linspace(0, len(points) - 1, shots).astype(int):
+            image = grab_frame(video, points[i]["frame"])
+            x1, y1, x2, y2 = (max(0, round(v)) for v in points[i]["box"])
+            crops.append(cv2.resize(image[y1:y2, x1:x2], (110, 230)))
+        crops.append(np.full((230, 10, 3), 255, dtype=np.uint8))
+    return np.hstack(crops[:-1])
+
+
+def join_report(names, root, out_dir):
+    clips = []
+    totals = np.zeros(9, dtype=int)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        _, courts = load_court(root / "court" / name)
+        before, after = load_tracks(root / "tracks" / name), load_tracks(root / "teams" / name)
+        clips.append({"after": after, "courts": courts})
+        old_ids, old_total = broken_ids(before, place_people(before, courts))
+        old = len(old_ids)
+        placed = {path["id"] for path in place_people(before, courts)}
+        bad = set(old_ids) | set(after["cuts"]["ids"]) & placed
+        new, new_total = broken_paths(after, place_people(after, courts))
+        joined = [(path, join) for path in after["people"] for join in path.get("joins", [])]
+        crowded, checked = team_crowds(after)
+        totals += [old, old_total, after["cuts"]["colour"], after["cuts"]["jump"], len(joined), new, new_total, crowded, old_total - len(bad)]
+        print(f"  {name.parent.name[:10]} {name.stem}: broken {old} of {old_total} before, {new} of {new_total} after. {after['cuts']['colour']} paths changed jersey, {after['cuts']['jump']} impossible jumps, {len(joined)} joins, more than 5 in a team {crowded} of {checked} times")
+        for path, join in joined:
+            picture = join_picture(root / "clips" / name.with_suffix(".mp4"), path, join)
+            cv2.imwrite(str(out_dir / f"{name.parent.name[:3]}_{name.stem}_id{path['id']}_{join[0]}-{join[1]}.png"), picture)
+    print(f"Broken paths: {totals[0]} of {totals[1]} before, {totals[5]} of {totals[6]} after")
+    print(f"Whole and never cut: {totals[8]} of {totals[1]} before. Whole: {totals[6] - totals[5]} of {totals[6]} after")
+    print(f"Mistakes undone: {totals[2]} paths that changed jersey, {totals[3]} impossible jumps")
+    print(f"Joins made: {totals[4]}, pictures in {out_dir}")
+    print("Hide every player at once, then join them again")
+    for seconds in (0.25, 0.5, 1.0, 1.5, 2.0):
+        right, wrong, left = hide_test(clips, seconds)
+        print(f"  {seconds} seconds: {right} right, {wrong} wrong, {left} left broken")
+
+
 def main():
     root = data_dir()
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["click", "report"])
-    parser.add_argument("--set", default="main", choices=["main", "outside"])
+    parser.add_argument("action", choices=["click", "report", "joins"])
+    parser.add_argument("--set", default="main", choices=["main", "outside", "building", "confirm"])
+    parser.add_argument("--tracks", default="tracks", choices=["tracks", "teams"])
     args = parser.parse_args()
 
     folder = root / "check"
     pictures = json.loads((folder / f"{args.set}_pictures.json").read_text())
+    if args.action == "joins":
+        names = dict.fromkeys(Path(p["game"]) / f"{p['clip']}.json" for p in pictures if p["group"] != "practice")
+        join_report(names, root, folder / "joins" / args.set)
+        return
     answers_file = folder / f"{args.set}_answers.json"
     if args.action == "click":
         ClickTool(pictures, root / "clips", answers_file).root.mainloop()
@@ -336,7 +434,7 @@ def main():
         raise SystemExit(f"{len(questions) - len(answers)} questions left. Run the click tool first.")
     scored = [i for i, p in enumerate(pictures) if p["group"] != "practice"]
     kept = [a for (i, _), a in zip(questions, answers) if i in scored]
-    typical, found, readable = report([pictures[i] for i in scored], kept, root)
+    typical, found, readable = report([pictures[i] for i in scored], kept, root, args.tracks)
     if args.set == "main":
         print(f"Limits: court error {typical:.2f} ft (max {MAX_ERROR}), players found {found:.1%} (min {MIN_FOUND:.0%}), readable clips {readable} (min {MIN_READABLE})")
         print(f"Result: {verdict(typical, found, readable)}")

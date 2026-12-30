@@ -92,13 +92,13 @@ Things to know:
   - [x] Test on NBA clips from outside BARD (other games, other camera feeds) and report the results separately
   - [x] Decide: go, fix, or switch to the backup plan
   - [x] Tests, doc
-- [ ] Step 6: Team colours (split players into two teams and leave out the referees)
-  - [ ] `teams.py` groups players by jersey
-  - [ ] One team per player for the whole clip, by majority vote
-  - [ ] Join broken paths using team colour and position (57 of 255 player paths broke mid-play in step 5). Pick the settings on clips that aren't in the 20 or the outside ones, then report broken paths before and after
-  - [ ] Link jersey colour to team name for each game
-  - [ ] Team colours in the preview video
-  - [ ] Tests, doc
+- [x] Step 6: Team colours (split players into two teams and leave out the referees)
+  - [x] `teams.py` groups players by jersey
+  - [x] One team per player for the whole clip, by majority vote
+  - [x] Join broken paths using team colour and position (57 of 255 player paths broke mid-play in step 5). Pick the settings on clips that aren't in the 20 or the outside ones, then report broken paths before and after
+  - [x] Link jersey colour to team name for each game
+  - [x] Team colours in the preview video
+  - [x] Tests, doc
 - [ ] Step 7: Build the play library (run everything on three games and save it in a database)
   - [ ] Download two more games
   - [ ] `run_library.py` runs every clip on Kaggle and can pick up where it stopped
@@ -121,6 +121,7 @@ Things to know:
 - [ ] Step 10: The page with tracking on video (design, then a clip player with on/off buttons for every layer)
   - [ ] Install the design skills and describe the look from `inspo/`
   - [ ] HTML mockup I approve first
+  - [ ] The page opens with "Upload a clip" front and centre. Browsing the library comes second (the upload itself starts working in step 11)
   - [ ] Flask API for clips and tracking
   - [ ] React page with the clip library and player
   - [ ] Rings, trails and ball drawn on the video, each with an on/off button
@@ -133,6 +134,8 @@ Things to know:
   - [ ] Filters: action, made or missed, team
   - [ ] Accuracy page
   - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer, not the public demo)
+  - [ ] Make uploads faster on my laptop (for example, read the court on every 3rd frame and fill in between), and check it's still accurate against the slow version
+  - [ ] Clean up uploads automatically: crop black borders and cut at camera changes (this was done separately for the outside clips in step 5)
   - [ ] Tests, doc
 - [ ] Step 12: Public demo and release
   - [ ] Run the 3-on-3 footage through Hoopzam (the camera barely moves, so the court is clicked once per video)

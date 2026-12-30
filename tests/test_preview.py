@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from hoopzam.pipeline.preview import REFEREE, draw_court, draw_frame, make_preview, path_colour, trail
+from hoopzam.pipeline.preview import NO_TEAM, REFEREE, TEAM_COLOURS, draw_court, draw_frame, make_preview, path_colour, trail
 
 POINTS = [{"frame": f, "box": [20 + f, 10, 40 + f, 60], "filled": False} for f in range(0, 20, 4)]
 TRACKS = {
@@ -20,6 +20,13 @@ def test_trail_only_holds_recent_spots():
 def test_referees_are_grey_and_players_are_not():
     assert path_colour({"id": 1, "label": "referee"}) == REFEREE
     assert path_colour({"id": 1, "label": "player"}) != REFEREE
+
+
+def test_players_get_their_team_colour():
+    teams = [{"name": "BKN", "colour": "white"}, {"name": "DET", "colour": "black"}]
+    assert path_colour({"id": 1, "label": "player", "team": 2}, teams) == TEAM_COLOURS["black"]
+    assert path_colour({"id": 1, "label": "player", "team": None}, teams) == NO_TEAM
+    assert path_colour({"id": 1, "label": "referee", "team": None}, teams) == REFEREE
 
 
 def test_nothing_is_drawn_when_nobody_is_there():

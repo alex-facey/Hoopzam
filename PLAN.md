@@ -105,7 +105,7 @@ Things to know:
   - [x] Cut each clip into 5-second plays, all facing the same basket
   - [x] `db.py` saves plays, labels and paths in SQLite
   - [x] Tests, doc
-- [ ] Step 8: Find similar plays (the matching engine)
+- [x] Step 8: Find similar plays (the matching engine)
   - [x] `match.py` scores how close two plays are
   - [x] Pair up players between the two plays, so I know who matches who
   - [x] Handle a player whose path is missing for part of a play

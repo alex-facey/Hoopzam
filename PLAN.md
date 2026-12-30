@@ -99,17 +99,19 @@ Things to know:
   - [x] Link jersey colour to team name for each game
   - [x] Team colours in the preview video
   - [x] Tests, doc
-- [ ] Step 7: Build the play library (run everything on three games and save it in a database)
-  - [ ] Download two more games
-  - [ ] `run_library.py` runs every clip on Kaggle and can pick up where it stopped
-  - [ ] Cut each clip into 5-second plays, all facing the same basket
-  - [ ] `db.py` saves plays, labels and paths in SQLite
-  - [ ] Tests, doc
+- [x] Step 7: Build the play library (run everything on three games and save it in a database)
+  - [x] Download two more games
+  - [x] `run_library.py` runs every clip on Kaggle and can pick up where it stopped
+  - [x] Cut each clip into 5-second plays, all facing the same basket
+  - [x] `db.py` saves plays, labels and paths in SQLite
+  - [x] Tests, doc
 - [ ] Step 8: Find similar plays (the matching engine)
   - [ ] `match.py` scores how close two plays are
   - [ ] Pair up players between the two plays, so I know who matches who
+  - [ ] Handle a player whose path is missing for part of a play
   - [ ] Mirrored plays count as a match: compare each play the normal way and flipped left to right, keep the better score and save whether it was flipped (with a test)
-  - [ ] `search.py` ranks the whole library for one play, without repeats
+  - [ ] Clips longer than 5 seconds are compared using overlapping 5-second pieces across their whole length, both the library clips and the clip being searched
+  - [ ] `search.py` ranks the library by the best matching piece, shows each library clip only once, and returns which seconds matched in both clips
   - [ ] Self-test: blur a play's paths and check it can still find itself
   - [ ] Tests, doc
 - [ ] Step 9: Accuracy score (how often are the matches real?)
@@ -128,12 +130,13 @@ Things to know:
   - [ ] Tests, doc
 - [ ] Step 11: Find more like this (the main feature on the page)
   - [ ] "Find more like this" button and ranked results
-  - [ ] Side-by-side view, both clips playing together
+  - [ ] Side-by-side view, both clips playing their matching parts together
   - [ ] Matching players light up in the same colour in both clips
   - [ ] "Mirrored" label on results that matched flipped
   - [ ] Filters: action, made or missed, team
   - [ ] Accuracy page
   - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer, not the public demo)
+  - [ ] Uploads longer than 5 seconds use every 5-second piece, and I can pick which part of my clip to search
   - [ ] Make uploads faster on my laptop (for example, read the court on every 3rd frame and fill in between), and check it's still accurate against the slow version
   - [ ] Clean up uploads automatically: crop black borders and cut at camera changes (this was done separately for the outside clips in step 5)
   - [ ] Tests, doc
@@ -180,6 +183,7 @@ hoopzam/
       run_library.py
     core/
       clips.py
+      cut.py
       db.py
       match.py
       search.py
@@ -214,6 +218,7 @@ data folder   (data/ by default, or HOOPZAM_DATA in .env)
 | `checks/tracking_check.py` | Measures how accurate the tracking is | 5 |
 | `pipeline/teams.py` | Splits players into two teams | 6 |
 | `pipeline/run_library.py` | Runs the whole pipeline on every clip | 7 |
+| `core/cut.py` | Cuts clips into 5-second plays that face the same basket | 7 |
 | `core/db.py` | Saves and loads plays from SQLite | 7 |
 | `core/match.py` | Scores how close two plays are | 8 |
 | `core/search.py` | Ranks the library for one play | 8 |

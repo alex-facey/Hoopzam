@@ -106,14 +106,14 @@ Things to know:
   - [x] `db.py` saves plays, labels and paths in SQLite
   - [x] Tests, doc
 - [ ] Step 8: Find similar plays (the matching engine)
-  - [ ] `match.py` scores how close two plays are
-  - [ ] Pair up players between the two plays, so I know who matches who
-  - [ ] Handle a player whose path is missing for part of a play
-  - [ ] Mirrored plays count as a match: compare each play the normal way and flipped left to right, keep the better score and save whether it was flipped (with a test)
-  - [ ] Clips longer than 5 seconds are compared using overlapping 5-second pieces across their whole length, both the library clips and the clip being searched
-  - [ ] `search.py` ranks the library by the best matching piece, shows each library clip only once, and returns which seconds matched in both clips
-  - [ ] Self-test: blur a play's paths and check it can still find itself
-  - [ ] Tests, doc
+  - [x] `match.py` scores how close two plays are
+  - [x] Pair up players between the two plays, so I know who matches who
+  - [x] Handle a player whose path is missing for part of a play
+  - [x] Mirrored plays count as a match: compare each play the normal way and flipped left to right, keep the better score and save whether it was flipped (with a test)
+  - [x] Clips longer than 5 seconds are compared using overlapping 5-second pieces across their whole length, both the library clips and the clip being searched
+  - [x] `search.py` ranks the library by the best matching piece, shows each library clip only once, and returns which seconds matched in both clips
+  - [x] Self-test: blur a play's paths and check it can still find itself
+  - [x] Tests, doc
 - [ ] Step 9: Accuracy score (how often are the matches real?)
   - [ ] Baseline: a basic AI video search (SigLIP image features)
   - [ ] Blind judging page: my clip and a result, "same action?" yes or no, without showing which method found it

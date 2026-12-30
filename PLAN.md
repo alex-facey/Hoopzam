@@ -108,6 +108,7 @@ Things to know:
 - [ ] Step 8: Find similar plays (the matching engine)
   - [ ] `match.py` scores how close two plays are
   - [ ] Pair up players between the two plays, so I know who matches who
+  - [ ] Handle a player whose path is missing for part of a play
   - [ ] Mirrored plays count as a match: compare each play the normal way and flipped left to right, keep the better score and save whether it was flipped (with a test)
   - [ ] `search.py` ranks the whole library for one play, without repeats
   - [ ] Self-test: blur a play's paths and check it can still find itself

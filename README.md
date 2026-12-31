@@ -19,7 +19,15 @@ I used to play basketball and watch a lot of film. You can search clips by playe
 
 ## Results
 
-*Added in step 9.*
+How often a result showed the same action as the clip I searched with:
+
+| Method | Results judged the same action | Plays with at least one |
+|---|---|---|
+| Hoopzam | 19 of 45 | 11 of 15 |
+| SigLIP | 11 of 45 | 6 of 15 |
+| Random | 5 of 45 | 5 of 15 |
+
+I picked 15 plays at random from three games and took the top 3 results from each method. I judged all 135 results myself, by eye, without knowing which method picked each clip. SigLIP is a basic AI video search that compares how frames look. 15 plays is a small test, so these numbers are a first sign, not proof. [How the test works](docs/09-accuracy-score.md).
 
 ## What I Learned
 

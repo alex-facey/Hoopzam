@@ -23,3 +23,4 @@
 - Never test on examples used to pick settigns(hyperparametrers)
 - ui mockup approval before full app
 - rings can be the right size and still be wrong if they're drawn for a different moment
+- do slow work once then save then reuse it

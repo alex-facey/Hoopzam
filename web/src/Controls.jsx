@@ -69,7 +69,7 @@ export default function Controls({ videoRef, viewerRef }) {
         <div className="ticks" />
       </div>
       <div className="clock">{now.toFixed(1)} <span>/ {length.toFixed(1)} s</span></div>
-      <RoundButton icon="full" label="Full screen" onClick={fullScreen} />
+      {viewerRef && <RoundButton icon="full" label="Full screen" onClick={fullScreen} />}
     </div>
   )
 }

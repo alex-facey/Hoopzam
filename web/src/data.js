@@ -9,7 +9,15 @@ async function readJson(path) {
 }
 
 export const loadLibrary = () => readJson('clips.json')
+export const loadMatches = (clip, filters, part) => readJson(`matches/${clip}.json?${new URLSearchParams({ ...filters, ...part })}`)
+export const loadUpload = (id) => readJson(`uploads/${id}.json`)
+export async function sendUpload(file) {
+  const answer = await fetch(`${BASE}/uploads`, { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(file.name) }, body: file })
+  if (!answer.ok) throw new Error(`uploading gave ${answer.status}`)
+  return (await answer.json()).id
+}
+export const loadAccuracy = () => readJson('accuracy.json')
 export const loadTracking = (clip) => readJson(`tracking/${clip}.json`)
 export const videoUrl = (clip) => `${BASE}/videos/${clip}.mp4`
 export const pictureUrl = (clip) => `${BASE}/pictures/${clip}.jpg`
-export const clipTitle = (clip) => `${clip.game}, Play ${clip.number}`
+export const clipTitle = (clip) => clip.name ?? `${clip.game}, Play ${clip.number}`

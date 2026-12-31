@@ -3,22 +3,38 @@
 import argparse
 import json
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
+from threading import Lock
+from urllib.parse import unquote
 
 import cv2
 import numpy as np
-from flask import Flask, abort, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory
 
+from hoopzam.checks.evaluate import load_pairs, tally
+from hoopzam.checks.tracking_check import load_answers
 from hoopzam.core.clips import data_dir
 from hoopzam.core.db import connect
+from hoopzam.core.search import cut_queries, load_library, part_frames, search, search_clip
 from hoopzam.pipeline.court import load_court
 from hoopzam.pipeline.positions import place_people
 from hoopzam.pipeline.track import load_tracks
+from hoopzam.pipeline.upload import LONGEST, Uploads
 
 PAGE = Path(__file__).resolve().parent.parent / "web" / "dist"
 OPENING = "bos-vs-was-0022401217/218"
 PICTURE_SIZE = (640, 360)
 SHOTS = {"2PT Shot": "two", "3PT Shot": "three", "Free Throw": "free throw"}
+ACTIONS = {
+    "3PT Shot": "Three-pointer", "2PT Shot": "Two-pointer", "Free Throw": "Free throw", "Rebound": "Rebound", "Turnover": "Turnover",
+    "Steal": "Steal", "Block": "Block", "Foul": "Foul", "Violation": "Violation",
+}
+RESULTS_SHOWN = 5
+PAIRS_LIT = 5
+SEARCHES_KEPT = 32
+UPLOAD = "upload/"
+BIGGEST_UPLOAD = 500 * 1024 * 1024
 
 
 def game_name(folder):
@@ -55,6 +71,52 @@ def list_clips(db, lengths):
             "seconds": lengths.get(row["path"]),
         })
     return sorted(clips, key=lambda clip: (clip["game"], clip["number"]))
+
+
+def list_events(db):
+    events = {}
+    query = "SELECT clips.path, labels.action, labels.result, teams.name AS team FROM labels JOIN clips ON clips.id = labels.clip_id LEFT JOIN teams ON teams.clip_id = labels.clip_id AND teams.colour = labels.color ORDER BY labels.rowid"
+    for row in db.execute(query):
+        shot = row["action"] in SHOTS and row["result"] is not None
+        result = ("made" if row["result"] else "missed") if shot else None
+        events.setdefault(row["path"].removesuffix(".mp4"), []).append({"action": row["action"], "result": result, "team": row["team"]})
+    return events
+
+
+def filter_choices(events):
+    found = [event for clip in events.values() for event in clip]
+    seen = {event["action"] for event in found}
+    return {
+        "actions": [{"value": value, "name": name, "shot": value in SHOTS} for value, name in ACTIONS.items() if value in seen],
+        "teams": sorted({event["team"] for event in found if event["team"]}),
+    }
+
+# checks if a clip passes the filters you chose
+# one clip can have a missed tjree and thena  made two,call the filters have to fit the same event or that clip would be wrong
+def fits(events, wanted):
+    return not wanted or any(all(event[key] == value for key, value in wanted.items()) for event in events)
+
+
+def match_for_page(found):
+    closest = sorted(found["pairs"], key=lambda pair: pair[2])[:PAIRS_LIT]
+    return {
+        "clip": found["clip"].removesuffix(".mp4"),
+        "score": round(found["score"], 2),
+        "mirrored": found["flipped"],
+        "yourStart": found["query_start"],
+        "start": found["start"],
+        "length": min(found["query_end"] - found["query_start"], found["end"] - found["start"]),
+        "pairs": [[yours, theirs, round(feet, 1)] for yours, theirs, feet in closest],
+    }
+
+
+def accuracy_rows(folder):
+    if not (folder / "results.json").exists() or not (folder / "answers.json").exists():
+        return None
+    pairs, answers = load_pairs(folder), dict(load_answers(folder / "answers.json"))
+    if any(str(number) not in answers for number in range(len(pairs))):
+        return None
+    return [{"method": method, **count} for method, count in tally(pairs, answers).items()]
 
 # reverses the court mapping so feet on the court becomes pixels
 # step 4 went from pixels to feet therefor trailes are stored in feet and drawing them needs the opposite flow
@@ -106,41 +168,105 @@ def create_app(root, page=PAGE):
         raise SystemExit(f"no database at {root / 'library.db'}. Build it with: python -m hoopzam.core.db")
     with closing(connect(root / "library.db")) as db:
         clips = list_clips(db, clip_lengths(root / "library"))
+        events = list_events(db)
+    choices = filter_choices(events)
+    library = load_library(root / "library.db")
+    searchable = {piece["clip"].removesuffix(".mp4") for piece in library["pieces"]}
+    one_search = Lock()
+    uploads = Uploads(root / "uploads")
     known = {clip["id"] for clip in clips}
     app = Flask(__name__, static_folder=None)
 
-    # refuses any clip that isnt in the library
-    # without it, someone could type a made up address and try to open other files on your computer
+    # refuses any clip that isnt in the library(already finsihed uplaod are allowed too)
+    # without it someone could type a made up address and try to open other files on computer
     def check(clip):
-        if clip not in known:
+        upload = uploads.known.get(clip.removeprefix(UPLOAD)) if clip.startswith(UPLOAD) else None
+        if clip not in known and (upload is None or upload["state"] != "done"):
             abort(404)
+
+    def place(clip):
+        check(clip)
+        if clip.startswith(UPLOAD):
+            folder = root / "uploads" / clip.removeprefix(UPLOAD)
+            return {"video": folder / "clip.mp4", "tracks": folder / "teams.json", "court": folder / "court.json", "picture": folder / "picture.jpg", "positions": folder / "positions.json"}
+        return {
+            "video": root / "clips" / f"{clip}.mp4", "tracks": root / "library" / "teams" / f"{clip}.json",
+            "court": root / "library" / "court" / f"{clip}.json", "picture": root / "pictures" / f"{clip}.jpg",
+        }
+
+    def wanted_part():
+        start, end = (request.args.get(name, type=float) for name in ("from", "to"))
+        if start is None and end is None:
+            return None
+        if start is None or end is None or not 0 <= start < end <= LONGEST:
+            abort(400)
+        return start, end
+
+    # ranks the library for one clip and remmebrs the last 32 searches
+    # a search takes about 2 seconds, keeping the full ranking makes changin a filter instant, and lets filters reach every play, not only the five on screen
+    @lru_cache(maxsize=SEARCHES_KEPT)
+    def ranking(clip, part=None):
+        if not clip.startswith(UPLOAD):
+            return search_clip(library, f"{clip}.mp4", top=None)
+        positions = json.loads(place(clip)["positions"].read_text())
+        return search(cut_queries(positions, clip, part and part_frames(positions, *part)), library, top=None)
 
     @app.get("/api/clips.json")
     def all_clips():
         opening = OPENING if OPENING in known else next(iter(known), None)
-        return jsonify({"opening": opening, "clips": clips})
+        return jsonify({"opening": opening, "clips": clips, "filters": choices, "searchable": len(searchable)})
+
+    @app.get("/api/matches/<path:clip>.json")
+    def matches(clip):
+        check(clip)
+        wanted = {key: request.args[key] for key in ("action", "result", "team") if request.args.get(key)}
+        with one_search:
+            ranked = ranking(clip, wanted_part())
+        fitting = [found for found in ranked if fits(events.get(found["clip"].removesuffix(".mp4"), []), wanted)]
+        return jsonify({"readable": bool(ranked) if clip.startswith(UPLOAD) else clip in searchable, "fitting": len(fitting), "matches": [match_for_page(found) for found in fitting[:RESULTS_SHOWN]]})
+
+    @app.post("/api/uploads")
+    def add_upload():
+        name = request.headers.get("X-File-Name")
+        if not name or not request.content_length:
+            abort(400)
+        if request.content_length > BIGGEST_UPLOAD:
+            abort(413)
+        return jsonify({"id": uploads.add(unquote(name), iter(lambda: request.stream.read(1 << 20), b""))}), 202
+
+    @app.get("/api/uploads/<number>.json")
+    def upload_progress(number):
+        if number not in uploads.known:
+            abort(404)
+        return jsonify(uploads.known[number])
+
+    @app.get("/api/accuracy.json")
+    def accuracy():
+        rows = accuracy_rows(root / "evaluate")
+        if rows is None:
+            abort(404)
+        return jsonify(rows)
 
     @app.get("/api/tracking/<path:clip>.json")
     def tracking(clip):
-        check(clip)
-        tracks_file = root / "library" / "teams" / f"{clip}.json"
-        court_file = root / "library" / "court" / f"{clip}.json"
+        files = place(clip)
+        tracks_file, court_file = files["tracks"], files["court"]
         if not tracks_file.exists() or not court_file.exists():
             abort(404)
         return jsonify(tracking_for_page(load_tracks(tracks_file), load_court(court_file)[1]))
 
     @app.get("/api/videos/<path:clip>.mp4")
     def video(clip):
-        check(clip)
-        return send_from_directory(root / "clips", f"{clip}.mp4", conditional=True)
+        file = place(clip)["video"]
+        return send_from_directory(file.parent, file.name, conditional=True)
 
     @app.get("/api/pictures/<path:clip>.jpg")
     def picture(clip):
-        check(clip)
-        file = root / "pictures" / f"{clip}.jpg"
-        if not file.exists() and not save_picture(root / "clips" / f"{clip}.mp4", file):
+        files = place(clip)
+        file = files["picture"]
+        if not file.exists() and not save_picture(files["video"], file):
             abort(404)
-        return send_from_directory(root / "pictures", f"{clip}.jpg", max_age=86400)
+        return send_from_directory(file.parent, file.name, max_age=86400)
 
     @app.get("/")
     @app.get("/<path:file>")
@@ -156,6 +282,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=5050)
     args = parser.parse_args()
+    print("Loading the play library...", flush=True)
     app = create_app(data_dir())
     print(f"Hoopzam is running at http://127.0.0.1:{args.port}")
     app.run("127.0.0.1", args.port, threaded=True)

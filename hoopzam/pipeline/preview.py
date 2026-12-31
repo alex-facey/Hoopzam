@@ -203,8 +203,8 @@ def make_match_preview(root, clip, out_folder):
     found = results[0]
     mirrored = " (mirrored)" if found["flipped"] else ""
     sides = [
-        (clip, found["query_start"], found["query_end"], {mine: n for n, (mine, _) in enumerate(found["pairs"], start=1)}, "your clip"),
-        (found["clip"], found["start"], found["end"], {theirs: n for n, (_, theirs) in enumerate(found["pairs"], start=1)}, f"match{mirrored}"),
+        (clip, found["query_start"], found["query_end"], {mine: n for n, (mine, _, _) in enumerate(found["pairs"], start=1)}, "your clip"),
+        (found["clip"], found["start"], found["end"], {theirs: n for n, (_, theirs, _) in enumerate(found["pairs"], start=1)}, f"match{mirrored}"),
     ]
     shown = []
     for name, start, end, numbers, title in sides:

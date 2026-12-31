@@ -127,18 +127,18 @@ Things to know:
   - [x] React page with the clip library and player
   - [x] Rings, trails and ball drawn on the video, each with an on/off button
   - [x] Tests, doc
-- [ ] Step 11: Find more like this (the main feature on the page)
-  - [ ] "Find more like this" button and ranked results
-  - [ ] Side-by-side view, both clips playing their matching parts together
-  - [ ] Matching players light up in the same colour in both clips
-  - [ ] "Mirrored" label on results that matched flipped
-  - [ ] Filters: action, made or missed, team
-  - [ ] Accuracy page
-  - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer)
-  - [ ] Uploads longer than 5 seconds use every 5-second piece, and I can pick which part of my clip to search
-  - [ ] Make uploads faster on my laptop (for example, read the court on every 3rd frame and fill in between), and check it's still accurate against the slow version
-  - [ ] Clean up uploads automatically: crop black borders and cut at camera changes (this was done separately for the outside clips in step 5)
-  - [ ] Tests, doc
+- [x] Step 11: Find more like this (the main feature on the page)
+  - [x] "Find more like this" button and ranked results
+  - [x] Side-by-side view, both clips playing their matching parts together
+  - [x] Matching players light up in the same colour in both clips
+  - [x] "Mirrored" label on results that matched flipped
+  - [x] Filters: action, made or missed, team
+  - [x] Accuracy page
+  - [x] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer)
+  - [x] Uploads longer than 5 seconds use every 5-second piece, and I can pick which part of my clip to search
+  - [x] Make uploads faster on my laptop (for example, read the court on every 3rd frame and fill in between), and check it's still accurate against the slow version
+  - [x] Clean up uploads automatically: crop black borders and cut at camera changes (this was done separately for the outside clips in step 5)
+  - [x] Tests, doc
 - [ ] Step 12: README, demo video and release
   - [ ] README with my 5-on-5 demo video: a YouTube thumbnail that links to it. I record the app and upload the video myself. The thumbnail shows no NBA footage
   - [ ] Screenshots in the README that show no NBA footage
@@ -180,6 +180,7 @@ hoopzam/
       teams.py
       preview.py
       run_library.py
+      upload.py
     core/
       clips.py
       cut.py
@@ -217,6 +218,7 @@ data folder   (data/ by default, or HOOPZAM_DATA in .env)
 | `checks/tracking_check.py` | Measures how accurate the tracking is | 5 |
 | `pipeline/teams.py` | Splits players into two teams | 6 |
 | `pipeline/run_library.py` | Runs the whole pipeline on every clip | 7 |
+| `pipeline/upload.py` | Cleans up an uploaded clip and runs the pipeline on it, one at a time | 11 |
 | `core/cut.py` | Cuts clips into 5-second plays that face the same basket | 7 |
 | `core/db.py` | Saves and loads plays from SQLite | 7 |
 | `core/match.py` | Scores how close two plays are | 8 |

@@ -1,4 +1,4 @@
-from hoopzam.core.search import make_library, rank_of, search, search_clip, self_test, split_clips
+from hoopzam.core.search import cut_queries, make_library, part_frames, rank_of, search, search_clip, self_test, split_clips
 
 
 def piece(clip, x, start=0, players=10):
@@ -60,3 +60,21 @@ def test_a_lightly_blurred_play_finds_itself():
     got = self_test(LIBRARY, ["game-a/1.mp4", "game-b/3.mp4"], feet=1.0)
     assert got["top1"] == 1.0
     assert got["random_top1"] == 1 / 3
+
+
+def test_a_chosen_part_is_never_shorter_than_5_seconds():
+    positions = {"fps": 60.0, "step": 4}
+    assert part_frames(positions, 1.0, 9.0) == (60, 540)
+    assert part_frames(positions, 2.03, 7.03) == (120, 420)
+    assert part_frames(positions, 2.0, 3.0) == (120, 420)
+
+
+def test_a_new_clip_is_cut_and_finds_the_same_movement():
+    people = [
+        {"id": n, "label": "player", "team": 1, "shot": 0, "spots": [{"frame": f, "x": 10.0 + 0.1 * f, "y": 4.0 + 4 * n, "filled": False} for f in range(70)]}
+        for n in range(10)
+    ]
+    queries = cut_queries({"fps": 10.0, "step": 1, "teams": [], "people": people}, "upload/a")
+    assert [query["start_frame"] for query in queries] == [0, 10, 20]
+    best = search(queries, LIBRARY)[0]
+    assert (best["clip"], round(best["score"], 3)) == ("game-a/1.mp4", 0.0)

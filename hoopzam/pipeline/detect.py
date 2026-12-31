@@ -47,7 +47,7 @@ def frame_step(video_fps, target_fps):
     return max(1, round(video_fps / target_fps))
 
 
-def detect_clip(model, video, threshold, target_fps):
+def detect_clip(model, video, threshold, target_fps, tell=lambda done: None):
     capture = cv2.VideoCapture(str(video))
     video_fps = capture.get(cv2.CAP_PROP_FPS)
     step = frame_step(video_fps, target_fps)
@@ -61,6 +61,7 @@ def detect_clip(model, video, threshold, target_fps):
                 break
             boxes = detect_frame(model, frame, threshold)
             frames.append({"frame": index, "time": round(index / video_fps, 3), "boxes": boxes})
+            tell(len(frames))
         elif not capture.grab():
             break
         index += 1

@@ -10,6 +10,7 @@ import numpy as np
 
 from hoopzam.core import match
 from hoopzam.core.clips import data_dir
+from hoopzam.core.cut import cut_clip
 from hoopzam.core.db import connect, load_pieces
 
 SPLIT_SEED = 8
@@ -68,7 +69,7 @@ def search(queries, library, top=5, exclude=None, missing=match.MISSING_FEET):
             "query_end": query_end,
             "start": start,
             "end": end,
-            "pairs": match.matched_ids(found["grid"], found["ids"], library["grids"][i], library["ids"][i], found["flipped"], found["columns"], missing),
+            "pairs": match.matched_pairs(found["grid"], found["ids"], library["grids"][i], library["ids"][i], found["flipped"], found["columns"], missing),
         })
     return results
 
@@ -76,6 +77,22 @@ def search(queries, library, top=5, exclude=None, missing=match.MISSING_FEET):
 def search_clip(library, clip, top=5):
     queries = [piece for piece in library["pieces"] if piece["clip"] == clip]
     return search(queries, library, top, exclude=clip)
+
+
+def part_frames(positions, start, end, seconds=5.0):
+    fps, step = positions["fps"], positions["step"]
+    first = round(start * fps / step) * step
+    return first, first + max(round(seconds * fps), round((end - start) * fps / step) * step)
+
+
+def cut_queries(positions, clip, part=None):
+    return [
+        {
+            "clip": clip, "fps": positions["fps"], "step": positions["step"], "start_frame": play["start"], "end_frame": play["end"],
+            "paths": [{**path, "spots": [[spot["frame"], spot["x"], spot["y"], int(spot["filled"])] for spot in path["spots"]]} for path in play["paths"]],
+        }
+        for play in cut_clip(positions, part=part)
+    ]
 
 
 def blur(grid, rng, feet):

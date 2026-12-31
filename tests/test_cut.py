@@ -88,3 +88,10 @@ def test_a_frame_with_very_few_players_does_not_set_the_direction():
     people = [moving(n, [14.0] * 50) for n in range(10)]
     people.append(path(20, range(50, 90), x=90.0))
     assert not cut_clip(clip(people))[0]["rotated"]
+
+
+def test_only_a_chosen_part_is_cut():
+    whole = clip([path(n, range(120)) for n in range(10)])
+    assert [play["start"] for play in cut_clip(whole, part=(23, 80))] == [23, 30]
+    assert [play["start"] for play in cut_clip(whole, part=(23, 73))] == [23]
+    assert [play["start"] for play in cut_clip(whole, part=(100, 150))] == []

@@ -8,7 +8,9 @@ import cv2
 import numpy as np
 
 from hoopzam.core.clips import data_dir
-from hoopzam.pipeline.court import LENGTH, WIDTH, convert, load_court
+from hoopzam.core.search import check_clips, split_clips
+from hoopzam.pipeline.court import COURT_POINTS, FAST_EVERY, FAST_REACH, LENGTH, NOT_PAINTED, WIDTH, convert, frames_to_read, load_court, map_clip, save_court
+from hoopzam.pipeline.detect import load_boxes
 from hoopzam.pipeline.positions import place_people
 from hoopzam.pipeline.preview import court_lines
 from hoopzam.pipeline.teams import choose_joins
@@ -272,13 +274,13 @@ def verdict(error, found, readable):
     return "NO GO"
 
 
-def score(pictures, answers, root, folder="tracks"):
+def score(pictures, answers, root, folder="tracks", court="court"):
     given = dict(zip(list_questions(pictures), answers))
     rows, counts, clips = [], [], {}
     for i, picture in enumerate(pictures):
         name = Path(picture["game"]) / f"{picture['clip']}.json"
         if name not in clips:
-            _, courts = load_court(root / "court" / name)
+            _, courts = load_court(root / court / name)
             tracks = load_tracks(root / folder / name)
             people = place_people(tracks, courts)
             clips[name] = {"courts": courts, "tracks": tracks, "people": people, "game": picture["game"], "clip": picture["clip"], "fast": picture["fast"]}
@@ -290,8 +292,8 @@ def score(pictures, answers, root, folder="tracks"):
     return rows, counts, list(clips.values())
 
 
-def report(pictures, answers, root, folder="tracks"):
-    rows, counts, clips = score(pictures, answers, root, folder)
+def report(pictures, answers, root, folder="tracks", court="court"):
+    rows, counts, clips = score(pictures, answers, root, folder, court)
     print("Court error")
     print(f"  all: {summary(rows)}")
     for game in dict.fromkeys(p["game"] for p in pictures):
@@ -410,13 +412,67 @@ def join_report(names, root, out_dir):
         print(f"  {seconds} seconds: {right} right, {wrong} wrong, {left} left broken")
 
 
+def fast_courts(points, boxes, every, reach):
+    frames = frames_to_read([entry["frame"] for entry in boxes["frames"]], every)
+    return map_clip({frame: points.get(frame, []) for frame in frames}, boxes, reach)
+
+
+def point_errors(points, courts, frames):
+    errors = []
+    for frame in frames:
+        good = [p for p in points.get(frame, []) if p["score"] >= 0.5 and p["id"] not in NOT_PAINTED]
+        if courts.get(frame) is not None and len(good) >= 5:
+            landed = convert(courts[frame], [p["spot"] for p in good])
+            errors.append(float(np.median(np.linalg.norm(landed - COURT_POINTS[[p["id"] for p in good]], axis=1))))
+    return errors
+
+
+def player_spots(tracks, courts):
+    return {(path["id"], spot["frame"]): (spot["x"], spot["y"]) for path in place_people(tracks, courts) if path["label"] == "player" for spot in path["spots"]}
+
+
+def compare_speeds(root, settings=((2, 5), (3, 5), (3, 8), (4, 8), (4, 10), (5, 10))):
+    library = root / "library"
+    clips = [play["path"] for play in json.loads((library / "plays.json").read_text())]
+    chosen, _ = split_clips(clips, check_clips(root))
+    found = {setting: {"errors": [], "slow": [], "moved": [], "read": 0, "lost": 0} for setting in settings}
+    for clip in chosen:
+        name = Path(clip).with_suffix(".json")
+        boxes, tracks = load_boxes(library / "boxes" / name), load_tracks(library / "teams" / name)
+        points, slow = load_court(library / "court" / name)
+        before = player_spots(tracks, slow)
+        for (every, reach), totals in found.items():
+            fast = fast_courts(points, boxes, every, reach)
+            skipped = sorted(set(slow) - set(frames_to_read(sorted(slow), every)))
+            after = player_spots(tracks, fast)
+            totals["errors"] += point_errors(points, fast, skipped)
+            totals["slow"] += point_errors(points, slow, skipped)
+            totals["moved"] += [float(np.hypot(before[key][0] - after[key][0], before[key][1] - after[key][1])) for key in before.keys() & after.keys()]
+            totals["read"] += sum(matrix is not None for matrix in slow.values())
+            totals["lost"] += sum(slow[frame] is not None and fast[frame] is None for frame in slow)
+    print(f"Court on fewer frames, on {len(chosen)} library clips that are not in the 20")
+    for (every, reach), totals in found.items():
+        error, slow, moved = (np.percentile(totals[key], [50, 90]) for key in ("errors", "slow", "moved"))
+        print(f"  every {every}, smoothed over {reach}: on skipped frames {error[0]:.2f} ft typical and {error[1]:.2f} worst 10% (slow {slow[0]:.2f} and {slow[1]:.2f}), players moved {moved[0]:.2f} and {moved[1]:.2f} ft, {totals['lost']} of {totals['read']} read frames lost")
+
+
+def save_fast_courts(pictures, root, folder):
+    for name in dict.fromkeys(Path(p["game"]) / f"{p['clip']}.json" for p in pictures):
+        points, _ = load_court(root / "court" / name)
+        save_court(points, fast_courts(points, load_boxes(root / "boxes" / name), FAST_EVERY, FAST_REACH), root / folder / name)
+
+
 def main():
     root = data_dir()
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["click", "report", "joins"])
+    parser.add_argument("action", choices=["click", "report", "joins", "speeds"])
     parser.add_argument("--set", default="main", choices=["main", "outside", "building", "confirm"])
     parser.add_argument("--tracks", default="tracks", choices=["tracks", "teams"])
+    parser.add_argument("--fast", action="store_true")
     args = parser.parse_args()
+    if args.action == "speeds":
+        compare_speeds(root)
+        return
 
     folder = root / "check"
     pictures = json.loads((folder / f"{args.set}_pictures.json").read_text())
@@ -434,7 +490,12 @@ def main():
         raise SystemExit(f"{len(questions) - len(answers)} questions left. Run the click tool first.")
     scored = [i for i, p in enumerate(pictures) if p["group"] != "practice"]
     kept = [a for (i, _), a in zip(questions, answers) if i in scored]
-    typical, found, readable = report([pictures[i] for i in scored], kept, root, args.tracks)
+    pictures = [pictures[i] for i in scored]
+    court = "check/fast_court" if args.fast else "court"
+    if args.fast:
+        save_fast_courts(pictures, root, court)
+        print(f"Court read on every {FAST_EVERY}rd frame")
+    typical, found, readable = report(pictures, kept, root, args.tracks, court)
     if args.set == "main":
         print(f"Limits: court error {typical:.2f} ft (max {MAX_ERROR}), players found {found:.1%} (min {MIN_FOUND:.0%}), readable clips {readable} (min {MIN_READABLE})")
         print(f"Result: {verdict(typical, found, readable)}")

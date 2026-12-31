@@ -6,6 +6,7 @@ const BALL = '#ff8c1a'
 const NO_TEAM = '#ff5fa8'
 const DARK_EDGE = 'rgba(2, 6, 18, 0.9)'
 const LIGHT_EDGE = 'rgba(255, 255, 255, 0.95)'
+const MATCH_COLOURS = ['#45e6ff', '#ffd23f', '#ff5fa8', '#7dff6b', '#ff8a3d']
 const TEAM_COLOURS = {
   white: '#ffffff', black: '#16181d', gray: '#b4bcc8', red: '#eb3232',
   maroon: '#a32a4c', orange: '#ff7d1e', yellow: '#ffd728', green: '#2fd06a',
@@ -15,6 +16,14 @@ const TEAM_COLOURS = {
 
 export function teamColour(teams, number) {
   return TEAM_COLOURS[teams[number - 1]?.colour] ?? NO_TEAM
+}
+
+export function matchColour(place) {
+  return MATCH_COLOURS[place % MATCH_COLOURS.length]
+}
+
+export function litPlayers(pairs, side) {
+  return Object.fromEntries(pairs.map((pair, place) => [pair[side], matchColour(place)]))
 }
 
 export function edgeColour(colour) {
@@ -123,7 +132,7 @@ function drawBall(pen, ball) {
 
 // wipes the canvas, matches it to the videos size, then draws trails, rings and the ball
 // the video can be any size on screen, usong the same scale for both keeps the drawing on the players
-export function drawTracking(canvas, video, tracking, seconds, { layers, cover = false, colours }) {
+export function drawTracking(canvas, video, tracking, seconds, { layers, cover = false, colours, lit }) {
   const sharpness = window.devicePixelRatio || 1
   const width = Math.round(canvas.clientWidth * sharpness)
   const height = Math.round(canvas.clientHeight * sharpness)
@@ -137,10 +146,11 @@ export function drawTracking(canvas, video, tracking, seconds, { layers, cover =
   pen.setTransform(scale, 0, 0, scale, left, top)
   const frame = Math.round(seconds * tracking.fps)
   const people = tracking.people
+    .filter((person) => !lit || lit[person.id])
     .map((person) => ({
       person,
       now: pointAt(person.points, frame, tracking.step),
-      colour: colours?.[person.team - 1] ?? teamColour(tracking.teams, person.team),
+      colour: lit?.[person.id] ?? colours?.[person.team - 1] ?? teamColour(tracking.teams, person.team),
     }))
     .filter(({ now }) => now)
     .sort((a, b) => a.now[2] - b.now[2])

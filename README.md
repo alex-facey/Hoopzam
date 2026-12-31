@@ -41,5 +41,4 @@ I picked 15 plays at random from three games and took the top 3 results from eac
 
 - NBA clips and labels: [BARD](https://huggingface.co/datasets/GabrieleGiudici/BARD). No NBA footage is stored in this repo.
 - Training images: [player detection](https://universe.roboflow.com/roboflow-jvuqo/basketball-player-detection-3-ycjdo) and [court detection](https://universe.roboflow.com/roboflow-jvuqo/basketball-court-detection-2) from Roboflow Universe (CC BY 4.0)
-- Demo footage: [TrackID3x3](https://github.com/open-starlab/TrackID3x3) (CC BY 4.0)
 - Inspired by [Chalkboarding](https://la.disneyresearch.com/publication/chalkboarding/) (Disney Research, 2016), which searched plays using arena tracking data

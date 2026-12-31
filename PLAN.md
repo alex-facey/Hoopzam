@@ -1,6 +1,6 @@
 ## MVP
 
-Pick an NBA clip and press "Find more like this". Hoopzam finds other plays where the players moved the same way and shows the best match side by side with the clip I picked. Both clips have tracking on screen: a ring on every player in their team's colour, a trail showing where they just ran, and the ball. Every layer has its own on/off button. In a match, the players who moved the same way light up in the same colour in both clips. I can filter results (made threes only, one team). An accuracy page shows how often Hoopzam finds a real match, compared with a basic AI video search and with random picks. I can also upload my own NBA clip (one play, about 5 to 15 seconds, with most of the court visible) and find plays like it. This works when running Hoopzam on my own computer, not on the public demo. Everything is free: no paid services.
+Pick an NBA clip and press "Find more like this". Hoopzam finds other plays where the players moved the same way and shows the best match side by side with the clip I picked. Both clips have tracking on screen: a ring on every player in their team's colour, a trail showing where they just ran, and the ball. Every layer has its own on/off button. In a match, the players who moved the same way light up in the same colour in both clips. I can filter results (made threes only, one team). An accuracy page shows how often Hoopzam finds a real match, compared with a basic AI video search and with random picks. I can also upload my own NBA clip (one play, about 5 to 15 seconds, with most of the court visible) and find plays like it. Hoopzam is for 5-on-5 NBA plays and runs on my own computer. There is no hosted version. Everything is free: no paid services.
 
 Pitch: **Shazam for basketball plays.**
 
@@ -36,7 +36,6 @@ Not using Ultralytics YOLO: its AGPL licence would apply to the whole project.
 | Labels for the clips | https://github.com/GabrieleGiudic/BARD (`dataset/` and `colors/`) | Filters: action, made or missed, jersey number, jersey colour |
 | Player and ball images | https://universe.roboflow.com/roboflow-jvuqo/basketball-player-detection-3-ycjdo | Training the detector (654 images, CC BY 4.0) |
 | Court point images | https://universe.roboflow.com/roboflow-jvuqo/basketball-court-detection-2 | Training the court model (850 images, CC BY 4.0) |
-| 3-on-3 video (TrackID3x3) | https://github.com/open-starlab/TrackID3x3 | The public demo, and the backup plan (CC BY 4.0) |
 
 Accounts needed, all free: Kaggle (phone verified, to turn on the GPU and internet) and Roboflow (to download the two image sets).
 
@@ -55,7 +54,7 @@ Things to know:
 - Some events share the same video file, so duplicates have to be removed or a play will match itself.
 - The label files use `;` between columns, not commas.
 - There are no labels for play type (pick and roll, off-ball screen) or team name. Team comes from the jersey colour and the game.
-- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. The public demo, README images and docs use the 3-on-3 footage. The one exception is the demo video in step 12: I upload it to YouTube and the README only links to it.
+- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. NBA clips and frames never go in the repo, so README images and docs show no NBA footage. The demo video in step 12 goes on YouTube, and the README only links to it.
 
 ## Steps
 
@@ -120,14 +119,14 @@ Things to know:
   - [x] I judge 15 plays, top 3 results each, for all three methods (135 clips to judge)
   - [x] `evaluate.py` makes the results table
   - [x] Tests, doc
-- [ ] Step 10: The page with tracking on video (design, then a clip player with on/off buttons for every layer)
-  - [ ] Install the design skills and describe the look from `inspo/`
-  - [ ] HTML mockup I approve first
-  - [ ] The page opens with "Upload a clip" front and centre. Browsing the library comes second (the upload itself starts working in step 11)
-  - [ ] Flask API for clips and tracking
-  - [ ] React page with the clip library and player
-  - [ ] Rings, trails and ball drawn on the video, each with an on/off button
-  - [ ] Tests, doc
+- [x] Step 10: The page with tracking on video (design, then a clip player with on/off buttons for every layer)
+  - [x] Install the design skills and describe the look from `inspo/`
+  - [x] HTML mockup I approve first
+  - [x] The page opens with "Upload a clip" front and centre. Browsing the library comes second (the upload itself starts working in step 11)
+  - [x] Flask API for clips and tracking
+  - [x] React page with the clip library and player
+  - [x] Rings, trails and ball drawn on the video, each with an on/off button
+  - [x] Tests, doc
 - [ ] Step 11: Find more like this (the main feature on the page)
   - [ ] "Find more like this" button and ranked results
   - [ ] Side-by-side view, both clips playing their matching parts together
@@ -135,16 +134,16 @@ Things to know:
   - [ ] "Mirrored" label on results that matched flipped
   - [ ] Filters: action, made or missed, team
   - [ ] Accuracy page
-  - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer, not the public demo)
+  - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer)
   - [ ] Uploads longer than 5 seconds use every 5-second piece, and I can pick which part of my clip to search
   - [ ] Make uploads faster on my laptop (for example, read the court on every 3rd frame and fill in between), and check it's still accurate against the slow version
   - [ ] Clean up uploads automatically: crop black borders and cut at camera changes (this was done separately for the outside clips in step 5)
   - [ ] Tests, doc
-- [ ] Step 12: Public demo and release
-  - [ ] Run the 3-on-3 footage through Hoopzam (the camera barely moves, so the court is clicked once per video)
-  - [ ] Demo version with results worked out ahead of time, hosted free on GitHub Pages
-  - [ ] README with a demo GIF (3-on-3 footage) and the accuracy table
-  - [ ] Demo video for the README and my portfolio: a screen recording of the app with NBA 5 on 5 clips. I put it on YouTube and the README links to it
+- [ ] Step 12: README, demo video and release
+  - [ ] README with my 5-on-5 demo video: a YouTube thumbnail that links to it. I record the app and upload the video myself. The thumbnail shows no NBA footage
+  - [ ] Screenshots in the README that show no NBA footage
+  - [ ] Accuracy table in the README
+  - [ ] Short note in the README on why the app isn't hosted: the library is several GB of NBA video, which is too large for free hosting and isn't mine to repost, and tracking a new clip takes heavy processing
   - [ ] GitHub release
   - [ ] Tests, doc
 

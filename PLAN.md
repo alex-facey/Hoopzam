@@ -54,7 +54,7 @@ Things to know:
 - Some events share the same video file, so duplicates have to be removed or a play will match itself.
 - The label files use `;` between columns, not commas.
 - There are no labels for play type (pick and roll, off-ball screen) or team name. Team comes from the jersey colour and the game.
-- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. NBA clips and frames never go in the repo, so README images and docs show no NBA footage. The demo video in step 12 goes on YouTube, and the README only links to it.
+- **Never commit NBA clips.** The dataset has an open licence, but the NBA's terms don't allow showing its footage publicly without permission. `data/`, `models/` and `.env` stay in `.gitignore`, and a data folder set by `HOOPZAM_DATA` is outside the repo anyway. NBA clips, videos and raw frames never go in the repo. The one exception for pictures is app screenshots in the README, which can show NBA players. The demo video in step 12 goes on YouTube, and the README only links to it.
 
 ## Steps
 
@@ -140,12 +140,13 @@ Things to know:
   - [x] Clean up uploads automatically: crop black borders and cut at camera changes (this was done separately for the outside clips in step 5)
   - [x] Tests, doc
 - [ ] Step 12: README, demo video and release
-  - [ ] README with my 5-on-5 demo video: a YouTube thumbnail that links to it. I record the app and upload the video myself. The thumbnail shows no NBA footage
-  - [ ] Screenshots in the README that show no NBA footage
-  - [ ] Accuracy table in the README
-  - [ ] Short note in the README on why the app isn't hosted: the library is several GB of NBA video, which is too large for free hosting and isn't mine to repost, and tracking a new clip takes heavy processing
+  - [ ] README with my 5-on-5 demo video: a screenshot of the side-by-side results with a play button on it, linking to YouTube. I record the app and upload the video myself
+  - [x] Two more app screenshots in the README: the player with rings and trails, and the accuracy page. App screenshots can show NBA players
+  - [x] Accuracy table in the README
+  - [x] Short note in the README on why the app isn't hosted: the library is several GB of NBA video, which is too large for free hosting and isn't mine to repost, and tracking a new clip takes heavy processing
+  - [x] How to Run in the README: Windows steps from a fresh clone, tested in a folder outside the repo
   - [ ] GitHub release
-  - [ ] Tests, doc
+  - [x] Tests, doc
 
 ## Step 5: go or no-go
 

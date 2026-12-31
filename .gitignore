@@ -230,3 +230,4 @@ inspo/
 node_modules/
 web/dist/
 .claude/
+skills-lock.json

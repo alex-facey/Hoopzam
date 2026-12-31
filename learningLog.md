@@ -21,3 +21,5 @@
 - need to add a bigger library
 - hide which method is which before judging bc I would gavour my own project without noticing
 - Never test on examples used to pick settigns(hyperparametrers)
+- ui mockup approval before full app
+- rings can be the right size and still be wrong if they're drawn for a different moment

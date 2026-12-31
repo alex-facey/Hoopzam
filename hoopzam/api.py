@@ -1,0 +1,165 @@
+# gives the page the clip list, tracking, videos and picture
+# a web page cant read the db or data folder by itself, this is the bridge
+import argparse
+import json
+from contextlib import closing
+from pathlib import Path
+
+import cv2
+import numpy as np
+from flask import Flask, abort, jsonify, send_from_directory
+
+from hoopzam.core.clips import data_dir
+from hoopzam.core.db import connect
+from hoopzam.pipeline.court import load_court
+from hoopzam.pipeline.positions import place_people
+from hoopzam.pipeline.track import load_tracks
+
+PAGE = Path(__file__).resolve().parent.parent / "web" / "dist"
+OPENING = "bos-vs-was-0022401217/218"
+PICTURE_SIZE = (640, 360)
+SHOTS = {"2PT Shot": "two", "3PT Shot": "three", "Free Throw": "free throw"}
+
+
+def game_name(folder):
+    home, _, away = folder.split("-")[:3]
+    return f"{home.upper()} vs {away.upper()}"
+
+
+def result_tag(labels):
+    shots = [f"{'made' if label['result'] else 'missed'} {SHOTS[label['action']]}" for label in labels if label["action"] in SHOTS]
+    names = shots or [label["action"].lower() for label in labels]
+    return ", ".join(dict.fromkeys(names)).capitalize()
+
+
+def clip_lengths(library, step=4, fps=60):
+    lengths = {}
+    for file in sorted(Path(library).glob("times_*.txt")):
+        for line in file.read_text().splitlines():
+            row = json.loads(line)
+            lengths[row["clip"]] = round(row["frames"] * step / fps, 1)
+    return lengths
+
+
+def list_clips(db, lengths):
+    labels, clips = {}, []
+    for label in db.execute("SELECT clip_id, action, result FROM labels ORDER BY rowid"):
+        labels.setdefault(label["clip_id"], []).append(label)
+    for row in db.execute("SELECT id, path, game FROM clips"):
+        clip = row["path"].removesuffix(".mp4")
+        clips.append({
+            "id": clip,
+            "game": game_name(row["game"]),
+            "number": int(clip.split("/")[1]),
+            "result": result_tag(labels.get(row["id"], [])),
+            "seconds": lengths.get(row["path"]),
+        })
+    return sorted(clips, key=lambda clip: (clip["game"], clip["number"]))
+
+# reverses the court mapping so feet on the court becomes pixels
+# step 4 went from pixels to feet therefor trailes are stored in feet and drawing them needs the opposite flow
+def floor_views(courts):
+    views = {}
+    for frame, matrix in courts.items():
+        if matrix is None:
+            continue
+        back = np.linalg.inv(np.asarray(matrix, dtype=float))
+        views[frame] = [float(f"{value:.7g}") for value in (back / np.abs(back).max()).ravel()]
+    return views
+
+# shrinks the saved tracking to what the page draws and leaves out referees
+# the ring goes at the bottom middle of each box, because thats where the feet touch the floor
+def tracking_for_page(tracks, courts):
+    players = [path for path in tracks["people"] if path["label"] == "player"]
+    spots = {path["id"]: {spot["frame"]: [spot["x"], spot["y"]] for spot in path["spots"]} for path in place_people({**tracks, "people": players}, courts)}
+    people = []
+    for path in players:
+        points = []
+        for point in path["points"]:
+            x1, _, x2, y2 = point["box"]
+            on_floor = spots.get(path["id"], {}).get(point["frame"], [None, None])
+            points.append([point["frame"], round((x1 + x2) / 2, 1), round(y2, 1), round(x2 - x1, 1), *on_floor])
+        people.append({"id": path["id"], "team": path.get("team"), "points": points})
+    ball = []
+    for point in tracks["ball"]:
+        x1, y1, x2, y2 = point["box"]
+        ball.append([point["frame"], round((x1 + x2) / 2, 1), round((y1 + y2) / 2, 1), round(x2 - x1, 1), int(point["filled"])])
+    return {"fps": tracks["fps"], "step": tracks["step"], "teams": tracks.get("teams", []), "people": people, "ball": ball, "views": floor_views(courts)}
+
+
+def save_picture(video, out_file):
+    capture = cv2.VideoCapture(str(video))
+    capture.set(cv2.CAP_PROP_POS_FRAMES, int(capture.get(cv2.CAP_PROP_FRAME_COUNT) / 2))
+    found, image = capture.read()
+    capture.release()
+    if not found:
+        return False
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    small = cv2.resize(image, PICTURE_SIZE, interpolation=cv2.INTER_AREA)
+    out_file.write_bytes(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 82])[1].tobytes())
+    return True
+
+
+def create_app(root, page=PAGE):
+    root, page = Path(root).resolve(), Path(page).resolve()
+    if not (root / "library.db").exists():
+        raise SystemExit(f"no database at {root / 'library.db'}. Build it with: python -m hoopzam.core.db")
+    with closing(connect(root / "library.db")) as db:
+        clips = list_clips(db, clip_lengths(root / "library"))
+    known = {clip["id"] for clip in clips}
+    app = Flask(__name__, static_folder=None)
+
+    # refuses any clip that isnt in the library
+    # without it, someone could type a made up address and try to open other files on your computer
+    def check(clip):
+        if clip not in known:
+            abort(404)
+
+    @app.get("/api/clips.json")
+    def all_clips():
+        opening = OPENING if OPENING in known else next(iter(known), None)
+        return jsonify({"opening": opening, "clips": clips})
+
+    @app.get("/api/tracking/<path:clip>.json")
+    def tracking(clip):
+        check(clip)
+        tracks_file = root / "library" / "teams" / f"{clip}.json"
+        court_file = root / "library" / "court" / f"{clip}.json"
+        if not tracks_file.exists() or not court_file.exists():
+            abort(404)
+        return jsonify(tracking_for_page(load_tracks(tracks_file), load_court(court_file)[1]))
+
+    @app.get("/api/videos/<path:clip>.mp4")
+    def video(clip):
+        check(clip)
+        return send_from_directory(root / "clips", f"{clip}.mp4", conditional=True)
+
+    @app.get("/api/pictures/<path:clip>.jpg")
+    def picture(clip):
+        check(clip)
+        file = root / "pictures" / f"{clip}.jpg"
+        if not file.exists() and not save_picture(root / "clips" / f"{clip}.mp4", file):
+            abort(404)
+        return send_from_directory(root / "pictures", f"{clip}.jpg", max_age=86400)
+
+    @app.get("/")
+    @app.get("/<path:file>")
+    def web_page(file="index.html"):
+        if not (page / "index.html").exists():
+            return "The page isn't built yet. In the web folder, run: npm install, then npm run build", 503
+        return send_from_directory(page, file)
+
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=5050)
+    args = parser.parse_args()
+    app = create_app(data_dir())
+    print(f"Hoopzam is running at http://127.0.0.1:{args.port}")
+    app.run("127.0.0.1", args.port, threaded=True)
+
+
+if __name__ == "__main__":
+    main()

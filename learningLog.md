@@ -17,3 +17,7 @@
 - save as you go on long runs(checkpoints)
 - SQLite: a whole database in one file with no server to run
 - A play with only a few comparable players looks very alike unless missing moments cost something
+- way harder than I thought but really good with select actions like postups, floaters and give and gos or whatever there called 
+- need to add a bigger library
+- hide which method is which before judging bc I would gavour my own project without noticing
+- Never test on examples used to pick settigns(hyperparametrers)

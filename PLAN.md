@@ -114,12 +114,12 @@ Things to know:
   - [x] `search.py` ranks the library by the best matching piece, shows each library clip only once, and returns which seconds matched in both clips
   - [x] Self-test: blur a play's paths and check it can still find itself
   - [x] Tests, doc
-- [ ] Step 9: Accuracy score (how often are the matches real?)
-  - [ ] Baseline: a basic AI video search (SigLIP image features)
-  - [ ] Blind judging page: my clip and a result, "same action?" yes or no, without showing which method found it
-  - [ ] I judge 15 plays, top 3 results each, for all three methods (135 clips to judge)
-  - [ ] `evaluate.py` makes the results table
-  - [ ] Tests, doc
+- [x] Step 9: Accuracy score (how often are the matches real?)
+  - [x] Baseline: a basic AI video search (SigLIP image features)
+  - [x] Blind judging page: my clip and a result, "same action?" yes or no, without showing which method found it
+  - [x] I judge 15 plays, top 3 results each, for all three methods (135 clips to judge)
+  - [x] `evaluate.py` makes the results table
+  - [x] Tests, doc
 - [ ] Step 10: The page with tracking on video (design, then a clip player with on/off buttons for every layer)
   - [ ] Install the design skills and describe the look from `inspo/`
   - [ ] HTML mockup I approve first

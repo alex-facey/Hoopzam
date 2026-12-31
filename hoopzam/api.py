@@ -3,14 +3,19 @@
 import argparse
 import json
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 import cv2
 import numpy as np
-from flask import Flask, abort, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory
 
+from hoopzam.checks.evaluate import load_pairs, tally
+from hoopzam.checks.tracking_check import load_answers
 from hoopzam.core.clips import data_dir
 from hoopzam.core.db import connect
+from hoopzam.core.search import load_library, search_clip
 from hoopzam.pipeline.court import load_court
 from hoopzam.pipeline.positions import place_people
 from hoopzam.pipeline.track import load_tracks
@@ -19,6 +24,13 @@ PAGE = Path(__file__).resolve().parent.parent / "web" / "dist"
 OPENING = "bos-vs-was-0022401217/218"
 PICTURE_SIZE = (640, 360)
 SHOTS = {"2PT Shot": "two", "3PT Shot": "three", "Free Throw": "free throw"}
+ACTIONS = {
+    "3PT Shot": "Three-pointer", "2PT Shot": "Two-pointer", "Free Throw": "Free throw", "Rebound": "Rebound", "Turnover": "Turnover",
+    "Steal": "Steal", "Block": "Block", "Foul": "Foul", "Violation": "Violation",
+}
+RESULTS_SHOWN = 5
+PAIRS_LIT = 5
+SEARCHES_KEPT = 32
 
 
 def game_name(folder):
@@ -55,6 +67,51 @@ def list_clips(db, lengths):
             "seconds": lengths.get(row["path"]),
         })
     return sorted(clips, key=lambda clip: (clip["game"], clip["number"]))
+
+
+def list_events(db):
+    events = {}
+    query = "SELECT clips.path, labels.action, labels.result, teams.name AS team FROM labels JOIN clips ON clips.id = labels.clip_id LEFT JOIN teams ON teams.clip_id = labels.clip_id AND teams.colour = labels.color ORDER BY labels.rowid"
+    for row in db.execute(query):
+        shot = row["action"] in SHOTS and row["result"] is not None
+        result = ("made" if row["result"] else "missed") if shot else None
+        events.setdefault(row["path"].removesuffix(".mp4"), []).append({"action": row["action"], "result": result, "team": row["team"]})
+    return events
+
+
+def filter_choices(events):
+    found = [event for clip in events.values() for event in clip]
+    seen = {event["action"] for event in found}
+    return {
+        "actions": [{"value": value, "name": name, "shot": value in SHOTS} for value, name in ACTIONS.items() if value in seen],
+        "teams": sorted({event["team"] for event in found if event["team"]}),
+    }
+
+
+def fits(events, wanted):
+    return not wanted or any(all(event[key] == value for key, value in wanted.items()) for event in events)
+
+
+def match_for_page(found):
+    closest = sorted(found["pairs"], key=lambda pair: pair[2])[:PAIRS_LIT]
+    return {
+        "clip": found["clip"].removesuffix(".mp4"),
+        "score": round(found["score"], 2),
+        "mirrored": found["flipped"],
+        "yourStart": found["query_start"],
+        "start": found["start"],
+        "length": min(found["query_end"] - found["query_start"], found["end"] - found["start"]),
+        "pairs": [[yours, theirs, round(feet, 1)] for yours, theirs, feet in closest],
+    }
+
+
+def accuracy_rows(folder):
+    if not (folder / "results.json").exists() or not (folder / "answers.json").exists():
+        return None
+    pairs, answers = load_pairs(folder), dict(load_answers(folder / "answers.json"))
+    if any(str(number) not in answers for number in range(len(pairs))):
+        return None
+    return [{"method": method, **count} for method, count in tally(pairs, answers).items()]
 
 # reverses the court mapping so feet on the court becomes pixels
 # step 4 went from pixels to feet therefor trailes are stored in feet and drawing them needs the opposite flow
@@ -106,6 +163,11 @@ def create_app(root, page=PAGE):
         raise SystemExit(f"no database at {root / 'library.db'}. Build it with: python -m hoopzam.core.db")
     with closing(connect(root / "library.db")) as db:
         clips = list_clips(db, clip_lengths(root / "library"))
+        events = list_events(db)
+    choices = filter_choices(events)
+    library = load_library(root / "library.db")
+    searchable = {piece["clip"].removesuffix(".mp4") for piece in library["pieces"]}
+    one_search = Lock()
     known = {clip["id"] for clip in clips}
     app = Flask(__name__, static_folder=None)
 
@@ -115,10 +177,30 @@ def create_app(root, page=PAGE):
         if clip not in known:
             abort(404)
 
+    @lru_cache(maxsize=SEARCHES_KEPT)
+    def ranking(clip):
+        return search_clip(library, f"{clip}.mp4", top=None)
+
     @app.get("/api/clips.json")
     def all_clips():
         opening = OPENING if OPENING in known else next(iter(known), None)
-        return jsonify({"opening": opening, "clips": clips})
+        return jsonify({"opening": opening, "clips": clips, "filters": choices, "searchable": len(searchable)})
+
+    @app.get("/api/matches/<path:clip>.json")
+    def matches(clip):
+        check(clip)
+        wanted = {key: request.args[key] for key in ("action", "result", "team") if request.args.get(key)}
+        with one_search:
+            ranked = ranking(clip)
+        fitting = [found for found in ranked if fits(events.get(found["clip"].removesuffix(".mp4"), []), wanted)]
+        return jsonify({"readable": clip in searchable, "fitting": len(fitting), "matches": [match_for_page(found) for found in fitting[:RESULTS_SHOWN]]})
+
+    @app.get("/api/accuracy.json")
+    def accuracy():
+        rows = accuracy_rows(root / "evaluate")
+        if rows is None:
+            abort(404)
+        return jsonify(rows)
 
     @app.get("/api/tracking/<path:clip>.json")
     def tracking(clip):
@@ -156,6 +238,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=5050)
     args = parser.parse_args()
+    print("Loading the play library...", flush=True)
     app = create_app(data_dir())
     print(f"Hoopzam is running at http://127.0.0.1:{args.port}")
     app.run("127.0.0.1", args.port, threaded=True)

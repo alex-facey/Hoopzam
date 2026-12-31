@@ -4,7 +4,8 @@ import cv2
 import numpy as np
 import pytest
 
-from hoopzam.api import clip_lengths, create_app, floor_views, game_name, result_tag, tracking_for_page
+from hoopzam import api
+from hoopzam.api import clip_lengths, create_app, fits, floor_views, game_name, match_for_page, result_tag, tracking_for_page
 from hoopzam.core.db import build
 
 SCALE = [[0.1, 0, 0], [0, 0.1, 0], [0, 0, 1]]
@@ -26,17 +27,37 @@ def make_tracks():
     }
 
 
+def shot(action, result, color):
+    return {"player": "8", "action": action, "result": result, "color": color}
+
+
+ACTIONS = {
+    2: [shot("3PT Shot", True, "white")],
+    10: [shot("3PT Shot", False, "white"), shot("2PT Shot", True, "red")],
+    11: [shot("Rebound", None, "red")],
+    12: [shot("Turnover", None, "red")],
+}
+
+
+def make_positions(n):
+    x = {2: 60.0, 10: 66.0, 11: 80.0}.get(n)
+    people = [
+        {"id": k, "label": "player", "team": 1, "shot": 0, "spots": [{"frame": f, "x": x, "y": 4.0 * k + (k * n / 40), "filled": False} for f in range(0, 320, 4)]}
+        for k in range(1, 11)
+    ] if x else []
+    return {"fps": 60.0, "step": 4, "teams": [{"name": "AAA", "colour": "white"}, {"name": "BBB", "colour": "red"}], "people": people}
+
+
 @pytest.fixture
 def client(tmp_path):
     library = tmp_path / "library"
-    clips = [{"path": f"aaa-vs-bbb-001/{n}.mp4", "game": "aaa-vs-bbb-001", "actions": [{"player": "8", "action": "3PT Shot", "result": True}]} for n in (10, 2)]
+    clips = [{"path": f"aaa-vs-bbb-001/{n}.mp4", "game": "aaa-vs-bbb-001", "actions": actions} for n, actions in sorted(ACTIONS.items(), reverse=True)]
     for name in ("positions", "teams", "court"):
         (library / name / "aaa-vs-bbb-001").mkdir(parents=True)
     (library / "plays.json").write_text(json.dumps(clips))
     (library / "times_0.txt").write_text(json.dumps({"clip": "aaa-vs-bbb-001/2.mp4", "seconds": 20, "frames": 90}) + "\n")
-    for n in (10, 2):
-        positions = {"fps": 60.0, "step": 4, "teams": [], "people": []}
-        (library / "positions" / "aaa-vs-bbb-001" / f"{n}.json").write_text(json.dumps(positions))
+    for n in ACTIONS:
+        (library / "positions" / "aaa-vs-bbb-001" / f"{n}.json").write_text(json.dumps(make_positions(n)))
     (library / "teams" / "aaa-vs-bbb-001" / "2.json").write_text(json.dumps(make_tracks()))
     court = [{"frame": f, "points": [], "matrix": SCALE if f < 8 else None} for f in (0, 4, 8)]
     (library / "court" / "aaa-vs-bbb-001" / "2.json").write_text(json.dumps(court))
@@ -90,9 +111,79 @@ def test_tracking_uses_the_feet_and_leaves_out_referees():
 
 def test_clips_are_sorted_by_play_number(client):
     data = client.get("/api/clips.json").json
-    assert [clip["number"] for clip in data["clips"]] == [2, 10]
+    assert [clip["number"] for clip in data["clips"]] == [2, 10, 11, 12]
     assert data["clips"][0] == {"id": "aaa-vs-bbb-001/2", "game": "AAA vs BBB", "number": 2, "result": "Made three", "seconds": 6.0}
-    assert data["opening"] in {"aaa-vs-bbb-001/2", "aaa-vs-bbb-001/10"}
+    assert data["opening"] in {f"aaa-vs-bbb-001/{n}" for n in ACTIONS}
+
+
+def test_filter_choices_come_from_the_library(client):
+    data = client.get("/api/clips.json").json
+    assert [action["name"] for action in data["filters"]["actions"]] == ["Three-pointer", "Two-pointer", "Rebound", "Turnover"]
+    assert [action["shot"] for action in data["filters"]["actions"]] == [True, True, False, False]
+    assert data["filters"]["teams"] == ["AAA", "BBB"]
+    assert data["searchable"] == 3
+
+
+def test_all_filters_have_to_fit_the_same_event():
+    events = [{"action": "3PT Shot", "result": "missed", "team": "AAA"}, {"action": "2PT Shot", "result": "made", "team": "BBB"}]
+    assert fits(events, {})
+    assert fits(events, {"action": "2PT Shot", "result": "made", "team": "BBB"})
+    assert not fits(events, {"action": "3PT Shot", "result": "made"})
+    assert not fits(events, {"result": "made", "team": "AAA"})
+    assert not fits([], {"team": "AAA"})
+
+
+def test_the_five_closest_pairs_are_sent_closest_first():
+    pairs = [(n, n + 100, float(10 - n)) for n in range(1, 9)]
+    found = {"clip": "g/1.mp4", "score": 6.123, "flipped": True, "query_start": 1.0, "query_end": 6.0, "start": 3.0, "end": 8.0, "pairs": pairs}
+    sent = match_for_page(found)
+    assert sent["pairs"] == [[8, 108, 2.0], [7, 107, 3.0], [6, 106, 4.0], [5, 105, 5.0], [4, 104, 6.0]]
+    assert (sent["clip"], sent["mirrored"], sent["yourStart"], sent["start"], sent["length"]) == ("g/1", True, 1.0, 3.0, 5.0)
+
+
+def test_matches_are_ranked_and_leave_out_the_searched_clip(client):
+    data = client.get("/api/matches/aaa-vs-bbb-001/2.json").json
+    assert [match["clip"] for match in data["matches"]] == ["aaa-vs-bbb-001/10", "aaa-vs-bbb-001/11"]
+    assert data["matches"][0]["score"] < data["matches"][1]["score"]
+
+
+def test_filters_reach_past_the_results_on_screen(client, monkeypatch):
+    monkeypatch.setattr(api, "RESULTS_SHOWN", 1)
+    url = "/api/matches/aaa-vs-bbb-001/2.json"
+    assert [match["clip"] for match in client.get(url).json["matches"]] == ["aaa-vs-bbb-001/10"]
+    assert [match["clip"] for match in client.get(f"{url}?action=Rebound&team=BBB").json["matches"]] == ["aaa-vs-bbb-001/11"]
+
+
+def test_filters_that_fit_nothing_give_an_empty_list(client):
+    data = client.get("/api/matches/aaa-vs-bbb-001/2.json?action=3PT+Shot&result=made").json
+    assert data == {"readable": True, "fitting": 0, "matches": []}
+
+
+def test_a_play_without_enough_tracking_says_so(client):
+    assert client.get("/api/matches/aaa-vs-bbb-001/12.json").json == {"readable": False, "fitting": 0, "matches": []}
+    assert client.get("/api/matches/aaa-vs-bbb-001/99.json").status_code == 404
+
+
+def test_the_same_play_is_only_searched_once(client, monkeypatch):
+    searches = []
+    monkeypatch.setattr(api, "search_clip", lambda library, clip, top: searches.append(clip) or [])
+    for query in ("", "?team=AAA", "?team=BBB"):
+        client.get(f"/api/matches/aaa-vs-bbb-001/2.json{query}")
+    assert searches == ["aaa-vs-bbb-001/2.mp4"]
+
+
+def test_accuracy_needs_every_pair_judged(client, tmp_path):
+    assert client.get("/api/accuracy.json").status_code == 404
+    folder = tmp_path / "evaluate"
+    folder.mkdir()
+    pairs = [{"query": {"clip": "a"}, "methods": ["Hoopzam", "SigLIP"]}, {"query": {"clip": "a"}, "methods": ["Random"]}]
+    (folder / "results.json").write_text(json.dumps({"pairs": pairs}))
+    (folder / "answers.json").write_text(json.dumps({"0": True}))
+    assert client.get("/api/accuracy.json").status_code == 404
+    (folder / "answers.json").write_text(json.dumps({"0": True, "1": False}))
+    rows = client.get("/api/accuracy.json").json
+    assert rows[0] == {"method": "Hoopzam", "yes": 1, "results": 1, "hits": 1, "plays": 1}
+    assert [row["yes"] for row in rows] == [1, 1, 0]
 
 
 def test_tracking_route(client):

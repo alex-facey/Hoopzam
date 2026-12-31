@@ -9,6 +9,8 @@ async function readJson(path) {
 }
 
 export const loadLibrary = () => readJson('clips.json')
+export const loadMatches = (clip, filters) => readJson(`matches/${clip}.json?${new URLSearchParams(filters)}`)
+export const loadAccuracy = () => readJson('accuracy.json')
 export const loadTracking = (clip) => readJson(`tracking/${clip}.json`)
 export const videoUrl = (clip) => `${BASE}/videos/${clip}.mp4`
 export const pictureUrl = (clip) => `${BASE}/pictures/${clip}.jpg`

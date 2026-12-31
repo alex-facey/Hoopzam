@@ -52,6 +52,7 @@ export default function Player({ clip, layers, onLayers }) {
             {unclear && <span><i style={{ '--ring': teamColour([], 0) }} />Team unclear</span>}
           </div>
         )}
+        <a className="main-action" href={`#/match/${clip.id}`}>Find more like this</a>
         {problem && <p className="problem" role="alert">{problem}</p>}
       </aside>
     </main>

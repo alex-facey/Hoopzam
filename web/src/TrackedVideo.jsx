@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { drawTracking } from './tracking.js'
 
-export default function TrackedVideo({ videoRef, src, tracking, layers, cover, colours, children, ...options }) {
+export default function TrackedVideo({ videoRef, src, tracking, layers, cover, colours, lit, children, ...options }) {
   const canvasRef = useRef(null)
   const shownRef = useRef(null)
   const drawRef = useRef(() => {})
 
   useEffect(() => {
-    drawRef.current = () => drawTracking(canvasRef.current, videoRef.current, tracking, shownRef.current, { layers, cover, colours })
+    drawRef.current = () => drawTracking(canvasRef.current, videoRef.current, tracking, shownRef.current, { layers, cover, colours, lit })
     drawRef.current()
-  }, [videoRef, tracking, layers, cover, colours])
+  }, [videoRef, tracking, layers, cover, colours, lit])
 
   useEffect(() => {
     const video = videoRef.current

@@ -68,7 +68,7 @@ def search(queries, library, top=5, exclude=None, missing=match.MISSING_FEET):
             "query_end": query_end,
             "start": start,
             "end": end,
-            "pairs": match.matched_ids(found["grid"], found["ids"], library["grids"][i], library["ids"][i], found["flipped"], found["columns"], missing),
+            "pairs": match.matched_pairs(found["grid"], found["ids"], library["grids"][i], library["ids"][i], found["flipped"], found["columns"], missing),
         })
     return results
 

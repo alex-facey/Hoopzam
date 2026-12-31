@@ -61,6 +61,6 @@ def compare(grid, others, missing=MISSING_FEET):
     return scores, flipped, columns
 
 
-def matched_ids(grid, ids, other, other_ids, flipped, columns, missing=MISSING_FEET):
+def matched_pairs(grid, ids, other, other_ids, flipped, columns, missing=MISSING_FEET):
     costs = player_costs(mirror(grid) if flipped else grid, other[None], missing)[0]
-    return [(ids[row], other_ids[column]) for row, column in enumerate(columns) if costs[row, column] < missing]
+    return [(ids[row], other_ids[column], float(costs[row, column])) for row, column in enumerate(columns) if costs[row, column] < missing]

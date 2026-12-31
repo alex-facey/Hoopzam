@@ -1,7 +1,7 @@
 import numpy as np
 
 from hoopzam.core.cut import WIDTH
-from hoopzam.core.match import MISSING_FEET, PLAYERS, SAMPLES, compare, matched_ids, to_grid
+from hoopzam.core.match import MISSING_FEET, PLAYERS, SAMPLES, compare, matched_pairs, to_grid
 
 
 def path(number, x, y, frames=range(50), speed=0.0):
@@ -35,7 +35,7 @@ def test_pairs_players_whatever_order_they_are_in():
     other, other_ids = to_grid(piece(theirs))
     scores, flipped, columns = compare(grid, other[None])
     assert scores[0] < 0.01
-    assert sorted(matched_ids(grid, ids, other, other_ids, flipped[0], columns[0])) == [(n, n + 100) for n in range(1, 11)]
+    assert sorted((mine, theirs) for mine, theirs, _ in matched_pairs(grid, ids, other, other_ids, flipped[0], columns[0])) == [(n, n + 100) for n in range(1, 11)]
 
 
 def test_a_mirrored_play_matches_and_says_it_was_flipped():

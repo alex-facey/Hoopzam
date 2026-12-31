@@ -128,12 +128,12 @@ Things to know:
   - [x] Rings, trails and ball drawn on the video, each with an on/off button
   - [x] Tests, doc
 - [ ] Step 11: Find more like this (the main feature on the page)
-  - [ ] "Find more like this" button and ranked results
-  - [ ] Side-by-side view, both clips playing their matching parts together
-  - [ ] Matching players light up in the same colour in both clips
-  - [ ] "Mirrored" label on results that matched flipped
-  - [ ] Filters: action, made or missed, team
-  - [ ] Accuracy page
+  - [x] "Find more like this" button and ranked results
+  - [x] Side-by-side view, both clips playing their matching parts together
+  - [x] Matching players light up in the same colour in both clips
+  - [x] "Mirrored" label on results that matched flipped
+  - [x] Filters: action, made or missed, team
+  - [x] Accuracy page
   - [ ] Upload an NBA clip and find plays like it (one play, about 5 to 15 seconds, most of the court visible; shows progress while it runs; if the court can't be read, it says so instead of showing bad matches; only on my computer)
   - [ ] Uploads longer than 5 seconds use every 5-second piece, and I can pick which part of my clip to search
   - [ ] Make uploads faster on my laptop (for example, read the court on every 3rd frame and fill in between), and check it's still accurate against the slow version

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { edgeColour, fitVideo, floorToPixels, pointAt, teamColour, toPixels, trailOf } from './tracking.js'
+import { edgeColour, fitVideo, floorToPixels, litPlayers, pointAt, teamColour, toPixels, trailOf } from './tracking.js'
 
 const still = [10, 0, 0, 0, 10, 0, 0, 0, 1]
 const panned = [10, 0, 40, 0, 10, 0, 0, 0, 1]
@@ -59,4 +59,13 @@ test('dark teams get a light edge and unknown teams get their own colour', () =>
   assert.match(edgeColour(teamColour(teams, 1)), /^rgba\(255/)
   assert.match(edgeColour(teamColour(teams, 2)), /^rgba\(2,/)
   assert.equal(teamColour(teams, null), '#ff5fa8')
+})
+
+test('a matched pair gets the same colour in both clips', () => {
+  const pairs = [[2, 6, 4.2], [6, 1, 4.4]]
+  const [yours, theirs] = [litPlayers(pairs, 0), litPlayers(pairs, 1)]
+  assert.equal(yours[2], theirs[6])
+  assert.equal(yours[6], theirs[1])
+  assert.notEqual(yours[2], yours[6])
+  assert.equal(yours[9], undefined)
 })

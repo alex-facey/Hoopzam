@@ -7,7 +7,7 @@ It shows the best match next to your clip, with the players who moved alike lit 
 
 **Demo video coming soon**
 
-*This is one of the better matches. [Results](#results) shows how often it gets one right.*
+*A post up in two different games. I picked this match because it's a good one. [Results](#results) shows how often it gets one right.*
 
 ## Why
 

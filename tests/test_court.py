@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from hoopzam.pipeline.court import COURT_POINTS, LENGTH, WIDTH, convert, fit_court, load_court, map_clip, save_court, smooth_fits
+from hoopzam.pipeline.court import COURT_POINTS, LENGTH, WIDTH, convert, fit_court, frames_to_read, load_court, map_clip, save_court, smooth_fits
 
 
 def camera(pan=0.0):
@@ -90,3 +90,19 @@ def test_map_save_and_load(tmp_path):
     save_court(found, courts, tmp_path / "game" / "1.json")
     _, loaded = load_court(tmp_path / "game" / "1.json")
     assert error(loaded[20], 20) == pytest.approx(0, abs=0.1)
+
+
+def test_reading_fewer_frames_keeps_the_first_and_last():
+    assert frames_to_read([0, 4, 8, 12, 16, 20], 3) == [0, 12, 20]
+    assert frames_to_read([0, 4, 8], 1) == [0, 4, 8]
+    assert frames_to_read([], 3) == []
+
+
+def test_skipped_frames_are_filled_in_while_the_camera_pans():
+    people = [{"box": [100.0 * n, 100, 100.0 * n + 60, 250], "label": "player", "score": 0.9} for n in range(5)]
+    frames = list(range(0, 120, 4))
+    boxes = {"fps": 60.0, "step": 4, "frames": [{"frame": f, "boxes": people} for f in frames]}
+    found = {f: seen_points(pan=0.5 * f) for f in frames_to_read(frames, 3)}
+    courts = map_clip(found, boxes, reach=8)
+    assert all(courts[f] is not None for f in frames)
+    assert max(error(courts[f], pan=0.5 * f) for f in frames) < 0.1

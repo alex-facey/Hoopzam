@@ -73,7 +73,7 @@ def piece_starts(first, last, stride):
 
 # cuts a new 5 second piece every second
 # two similar actions rarely start at the same moment in their clips
-def cut_clip(positions, seconds=5.0, every=1.0, min_completeness=0.5):
+def cut_clip(positions, seconds=5.0, every=1.0, min_completeness=0.5, part=None):
     fps, step = positions["fps"], positions["step"]
     length = round(seconds * fps)
     stride = max(1, round(every * fps / step)) * step
@@ -81,7 +81,10 @@ def cut_clip(positions, seconds=5.0, every=1.0, min_completeness=0.5):
     for shot, players in sorted(players_by_shot(positions).items()):
         frames = [spot["frame"] for path in players for spot in path["spots"]]
         sides = frame_sides(players)
-        for start in piece_starts(min(frames), max(frames) + step - length, stride):
+        first, last = min(frames), max(frames) + step - length
+        if part:
+            first, last = max(first, part[0]), min(last, part[1] - length)
+        for start in piece_starts(first, last, stride):
             paths = window_paths(players, start, length, step)
             score = completeness(paths)
             if score < min_completeness:

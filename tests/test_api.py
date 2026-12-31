@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import cv2
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 from hoopzam import api
 from hoopzam.api import clip_lengths, create_app, fits, floor_views, game_name, match_for_page, result_tag, tracking_for_page
 from hoopzam.core.db import build
+from hoopzam.pipeline.upload import Uploads
 
 SCALE = [[0.1, 0, 0], [0, 0.1, 0], [0, 0, 1]]
 
@@ -211,3 +213,62 @@ def test_only_library_clips_and_page_files_are_served(client, url):
 
 def test_serves_the_page(client):
     assert client.get("/").data == b"the page"
+
+
+def finished_upload(tmp_path, number="0123456789ab", state="done"):
+    folder = tmp_path / "uploads" / number
+    folder.mkdir(parents=True)
+    (folder / "upload.json").write_text(json.dumps({"id": number, "name": "mine.mp4", "state": state, "seconds": 5.3, "searchable": True}))
+    (folder / "positions.json").write_text(json.dumps(make_positions(10)))
+    (folder / "teams.json").write_text(json.dumps(make_tracks()))
+    (folder / "court.json").write_text(json.dumps([{"frame": f, "points": [], "matrix": SCALE} for f in (0, 4, 8)]))
+    shutil.copy(tmp_path / "clips" / "aaa-vs-bbb-001" / "2.mp4", folder / "clip.mp4")
+    return f"upload/{number}"
+
+
+def test_an_upload_can_be_played_and_searched(client, tmp_path):
+    clip = finished_upload(tmp_path)
+    client = create_app(tmp_path, tmp_path / "page").test_client()
+    assert client.get(f"/api/tracking/{clip}.json").json["step"] == 4
+    assert client.get(f"/api/videos/{clip}.mp4").status_code == 200
+    assert client.get(f"/api/pictures/{clip}.jpg").data[:2] == b"\xff\xd8"
+    data = client.get(f"/api/matches/{clip}.json").json
+    assert data["readable"]
+    assert (data["matches"][0]["clip"], data["matches"][0]["score"]) == ("aaa-vs-bbb-001/10", 0.0)
+    assert clip not in {one["id"] for one in client.get("/api/clips.json").json["clips"]}
+
+
+def test_a_part_of_an_upload_can_be_searched(client, tmp_path):
+    clip = finished_upload(tmp_path)
+    client = create_app(tmp_path, tmp_path / "page").test_client()
+    data = client.get(f"/api/matches/{clip}.json?from=0.2&to=5.2").json
+    assert {round(match["yourStart"], 1) for match in data["matches"]} == {0.2}
+    assert client.get(f"/api/matches/{clip}.json?from=20&to=25").json == {"readable": False, "fitting": 0, "matches": []}
+    for part in ("from=3", "from=5&to=2", "from=nan&to=6", "from=-1&to=6", "from=0&to=999"):
+        assert client.get(f"/api/matches/{clip}.json?{part}").status_code == 400
+
+
+def test_an_unfinished_upload_is_not_shown(client, tmp_path):
+    clip = finished_upload(tmp_path, state="failed")
+    client = create_app(tmp_path, tmp_path / "page").test_client()
+    assert client.get("/api/uploads/0123456789ab.json").json["state"] == "failed"
+    for url in (f"/api/tracking/{clip}.json", f"/api/videos/{clip}.mp4", f"/api/matches/{clip}.json", "/api/videos/upload/../0123456789ab.mp4"):
+        assert client.get(url).status_code == 404
+
+
+def test_uploading_a_file(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "Uploads", lambda folder: Uploads(folder, lambda folder, tell: {"seconds": 6.0, "searchable": True}))
+    client = create_app(tmp_path, tmp_path / "page").test_client()
+    answer = client.post("/api/uploads", data=b"video bytes", headers={"X-File-Name": "my%20play.mp4"})
+    assert answer.status_code == 202
+    number = answer.json["id"]
+    assert (tmp_path / "uploads" / number / "original").read_bytes() == b"video bytes"
+    assert client.get(f"/api/uploads/{number}.json").json["name"] == "my play.mp4"
+
+
+def test_uploads_need_a_name_and_a_sensible_size(client, monkeypatch):
+    assert client.post("/api/uploads", data=b"video").status_code == 400
+    assert client.post("/api/uploads", data=b"", headers={"X-File-Name": "a.mp4"}).status_code == 400
+    monkeypatch.setattr(api, "BIGGEST_UPLOAD", 3)
+    assert client.post("/api/uploads", data=b"video", headers={"X-File-Name": "a.mp4"}).status_code == 413
+    assert client.get("/api/uploads/nothing.json").status_code == 404

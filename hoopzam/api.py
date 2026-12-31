@@ -6,6 +6,7 @@ from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+from urllib.parse import unquote
 
 import cv2
 import numpy as np
@@ -15,10 +16,11 @@ from hoopzam.checks.evaluate import load_pairs, tally
 from hoopzam.checks.tracking_check import load_answers
 from hoopzam.core.clips import data_dir
 from hoopzam.core.db import connect
-from hoopzam.core.search import load_library, search_clip
+from hoopzam.core.search import cut_queries, load_library, part_frames, search, search_clip
 from hoopzam.pipeline.court import load_court
 from hoopzam.pipeline.positions import place_people
 from hoopzam.pipeline.track import load_tracks
+from hoopzam.pipeline.upload import LONGEST, Uploads
 
 PAGE = Path(__file__).resolve().parent.parent / "web" / "dist"
 OPENING = "bos-vs-was-0022401217/218"
@@ -31,6 +33,8 @@ ACTIONS = {
 RESULTS_SHOWN = 5
 PAIRS_LIT = 5
 SEARCHES_KEPT = 32
+UPLOAD = "upload/"
+BIGGEST_UPLOAD = 500 * 1024 * 1024
 
 
 def game_name(folder):
@@ -87,7 +91,8 @@ def filter_choices(events):
         "teams": sorted({event["team"] for event in found if event["team"]}),
     }
 
-
+# checks if a clip passes the filters you chose
+# one clip can have a missed tjree and thena  made two,call the filters have to fit the same event or that clip would be wrong
 def fits(events, wanted):
     return not wanted or any(all(event[key] == value for key, value in wanted.items()) for event in events)
 
@@ -168,18 +173,43 @@ def create_app(root, page=PAGE):
     library = load_library(root / "library.db")
     searchable = {piece["clip"].removesuffix(".mp4") for piece in library["pieces"]}
     one_search = Lock()
+    uploads = Uploads(root / "uploads")
     known = {clip["id"] for clip in clips}
     app = Flask(__name__, static_folder=None)
 
-    # refuses any clip that isnt in the library
-    # without it, someone could type a made up address and try to open other files on your computer
+    # refuses any clip that isnt in the library(already finsihed uplaod are allowed too)
+    # without it someone could type a made up address and try to open other files on computer
     def check(clip):
-        if clip not in known:
+        upload = uploads.known.get(clip.removeprefix(UPLOAD)) if clip.startswith(UPLOAD) else None
+        if clip not in known and (upload is None or upload["state"] != "done"):
             abort(404)
 
+    def place(clip):
+        check(clip)
+        if clip.startswith(UPLOAD):
+            folder = root / "uploads" / clip.removeprefix(UPLOAD)
+            return {"video": folder / "clip.mp4", "tracks": folder / "teams.json", "court": folder / "court.json", "picture": folder / "picture.jpg", "positions": folder / "positions.json"}
+        return {
+            "video": root / "clips" / f"{clip}.mp4", "tracks": root / "library" / "teams" / f"{clip}.json",
+            "court": root / "library" / "court" / f"{clip}.json", "picture": root / "pictures" / f"{clip}.jpg",
+        }
+
+    def wanted_part():
+        start, end = (request.args.get(name, type=float) for name in ("from", "to"))
+        if start is None and end is None:
+            return None
+        if start is None or end is None or not 0 <= start < end <= LONGEST:
+            abort(400)
+        return start, end
+
+    # ranks the library for one clip and remmebrs the last 32 searches
+    # a search takes about 2 seconds, keeping the full ranking makes changin a filter instant, and lets filters reach every play, not only the five on screen
     @lru_cache(maxsize=SEARCHES_KEPT)
-    def ranking(clip):
-        return search_clip(library, f"{clip}.mp4", top=None)
+    def ranking(clip, part=None):
+        if not clip.startswith(UPLOAD):
+            return search_clip(library, f"{clip}.mp4", top=None)
+        positions = json.loads(place(clip)["positions"].read_text())
+        return search(cut_queries(positions, clip, part and part_frames(positions, *part)), library, top=None)
 
     @app.get("/api/clips.json")
     def all_clips():
@@ -191,9 +221,24 @@ def create_app(root, page=PAGE):
         check(clip)
         wanted = {key: request.args[key] for key in ("action", "result", "team") if request.args.get(key)}
         with one_search:
-            ranked = ranking(clip)
+            ranked = ranking(clip, wanted_part())
         fitting = [found for found in ranked if fits(events.get(found["clip"].removesuffix(".mp4"), []), wanted)]
-        return jsonify({"readable": clip in searchable, "fitting": len(fitting), "matches": [match_for_page(found) for found in fitting[:RESULTS_SHOWN]]})
+        return jsonify({"readable": bool(ranked) if clip.startswith(UPLOAD) else clip in searchable, "fitting": len(fitting), "matches": [match_for_page(found) for found in fitting[:RESULTS_SHOWN]]})
+
+    @app.post("/api/uploads")
+    def add_upload():
+        name = request.headers.get("X-File-Name")
+        if not name or not request.content_length:
+            abort(400)
+        if request.content_length > BIGGEST_UPLOAD:
+            abort(413)
+        return jsonify({"id": uploads.add(unquote(name), iter(lambda: request.stream.read(1 << 20), b""))}), 202
+
+    @app.get("/api/uploads/<number>.json")
+    def upload_progress(number):
+        if number not in uploads.known:
+            abort(404)
+        return jsonify(uploads.known[number])
 
     @app.get("/api/accuracy.json")
     def accuracy():
@@ -204,25 +249,24 @@ def create_app(root, page=PAGE):
 
     @app.get("/api/tracking/<path:clip>.json")
     def tracking(clip):
-        check(clip)
-        tracks_file = root / "library" / "teams" / f"{clip}.json"
-        court_file = root / "library" / "court" / f"{clip}.json"
+        files = place(clip)
+        tracks_file, court_file = files["tracks"], files["court"]
         if not tracks_file.exists() or not court_file.exists():
             abort(404)
         return jsonify(tracking_for_page(load_tracks(tracks_file), load_court(court_file)[1]))
 
     @app.get("/api/videos/<path:clip>.mp4")
     def video(clip):
-        check(clip)
-        return send_from_directory(root / "clips", f"{clip}.mp4", conditional=True)
+        file = place(clip)["video"]
+        return send_from_directory(file.parent, file.name, conditional=True)
 
     @app.get("/api/pictures/<path:clip>.jpg")
     def picture(clip):
-        check(clip)
-        file = root / "pictures" / f"{clip}.jpg"
-        if not file.exists() and not save_picture(root / "clips" / f"{clip}.mp4", file):
+        files = place(clip)
+        file = files["picture"]
+        if not file.exists() and not save_picture(files["video"], file):
             abort(404)
-        return send_from_directory(root / "pictures", f"{clip}.jpg", max_age=86400)
+        return send_from_directory(file.parent, file.name, max_age=86400)
 
     @app.get("/")
     @app.get("/<path:file>")

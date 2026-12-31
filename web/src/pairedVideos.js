@@ -1,3 +1,5 @@
+// makes two videos act like one 
+// the play bar from step 10 only knows how to controlone video this lets same bar control both clips
 const SLIP_ALLOWED = 0.02
 const SLIP_TOO_BIG = 0.25
 
@@ -83,6 +85,8 @@ export default class PairedVideos extends EventTarget {
     })
   }
 
+  // checks how far the second clip has slipped from the first and corrects it
+  // two videos never play at exactly same speed, a small slip is fixed with a 5% speed change you barely notice and only a big slip needs a visible jump
   keepTogether() {
     if (this.paused || this.seeking) return
     const [first, second] = this.videos

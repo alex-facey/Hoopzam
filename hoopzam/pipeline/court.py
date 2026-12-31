@@ -29,6 +29,8 @@ RIGHT_END = [
 COURT_POINTS = np.array(LEFT_END + HALFWAY + RIGHT_END, dtype=float)
 # names the two points to leave out: under the baskets
 NOT_PAINTED = (6, 26)
+FAST_EVERY = 3
+FAST_REACH = 8
 
 
 def load_model(checkpoint):
@@ -72,7 +74,7 @@ def fit_court(points, min_score=0.5, max_error=1.5, min_points=5):
         return None
     return matrix
 
-# blends each frame with yp to 5 frames on each side
+# blends each frame with yp to 8 frames on each side
 # each frame is read alone, if the court were to 'shake' it woudl look like the players were shaking too
 def smooth_fits(frames, fits, reach=5):
     smoothed = []
@@ -99,8 +101,13 @@ def smooth_fits(frames, fits, reach=5):
         smoothed.append(matrix)
     return smoothed
 
+# picks every 3rd tracked frame for uploads plus the last one
+# the court model was the slowest part, and smoothing can fill in the skipped frames
+def frames_to_read(frames, every):
+    return sorted({*frames[::every], *frames[-1:]})
 
-def read_points(model, video, frames):
+
+def read_points(model, video, frames, tell=lambda done: None):
     wanted = set(frames)
     capture = cv2.VideoCapture(str(video))
     found = {}
@@ -109,17 +116,18 @@ def read_points(model, video, frames):
         if index in wanted:
             _, image = capture.retrieve()
             found[index] = find_points(model, image)
+            tell(len(found))
         index += 1
     capture.release()
     return found
 
 
-def map_clip(found, boxes):
+def map_clip(found, boxes, reach=5):
     courts = {}
     for shot in split_shots(boxes["frames"]):
         frames = [entry["frame"] for entry in shot]
         fits = [fit_court(found.get(frame, [])) for frame in frames]
-        for frame, matrix in zip(frames, smooth_fits(frames, fits)):
+        for frame, matrix in zip(frames, smooth_fits(frames, fits, reach)):
             courts[frame] = None if matrix is None else matrix.tolist()
     return courts
 
